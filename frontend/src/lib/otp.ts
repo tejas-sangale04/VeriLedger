@@ -56,6 +56,14 @@ export function sendOTP(email: string) {
   })
 }
 
+export function verifyResetOTP(email: string, challengeId: string, otp: string) {
+  return post<{ verified: boolean }>('/otp/verify-reset', {
+    email,
+    challenge_id: challengeId,
+    otp,
+  })
+}
+
 // Reset password
 export function resetPassword(
   email: string,

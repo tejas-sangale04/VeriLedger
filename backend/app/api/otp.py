@@ -1,5 +1,4 @@
 import logging
-import secrets
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, HTTPException
@@ -25,13 +24,15 @@ class VerifySignupRequest(BaseModel):
     otp: str = Field(pattern=r"^[0-9]{6}$")
 
 
-class ResetPasswordRequest(BaseModel):
+class VerifyResetRequest(BaseModel):
     email: EmailStr
 
     challenge_id: str = Field(min_length=20, max_length=128)
 
     otp: str = Field(pattern=r"^[0-9]{6}$")
 
+
+class ResetPasswordRequest(VerifyResetRequest):
     new_password: SecretStr
 
 
@@ -79,22 +80,14 @@ def send_otp_endpoint(
     else:
         try:
             user = auth.get_user_by_email(email)
-            logger.info(
-                "Firebase user found. Verified: %s, Disabled: %s",
-                user.email_verified,
-                user.disabled,
-            )
-            if user.disabled or not user.email_verified:
-                return {
-                    "message": generic_message,
-                    "challenge_id": secrets.token_urlsafe(32),
-                }
-
         except auth.UserNotFoundError:
-            return {
-                "message": generic_message,
-                "challenge_id": secrets.token_urlsafe(32),
-            }
+            user = None
+
+        if user is None or user.disabled or not user.email_verified:
+            raise HTTPException(
+                status_code=400,
+                detail="We couldn't find an active, verified account for this email.",
+            )
 
     try:
         logger.info("Starting OTP creation")
@@ -104,24 +97,12 @@ def send_otp_endpoint(
         return {"message": generic_message, "challenge_id": challenge_id}
 
     except OTPRateLimitError as err:
-        if request.purpose == "forgot-password":
-            return {
-                "message": generic_message,
-                "challenge_id": secrets.token_urlsafe(32),
-            }
-
         raise HTTPException(
             status_code=429, detail="Please wait before requesting another OTP."
         ) from err
 
     except OTPError as err:
         logger.exception("OTP delivery failed")
-
-        if request.purpose == "forgot-password":
-            return {
-                "message": generic_message,
-                "challenge_id": secrets.token_urlsafe(32),
-            }
 
         raise HTTPException(
             status_code=503, detail="Email service temporarily unavailable"
@@ -158,6 +139,16 @@ def verify_signup_endpoint(
     auth.update_user(user.uid, email_verified=True)
 
     return {"message": "Email verified successfully"}
+
+
+@router.post("/verify-reset")
+def verify_reset_endpoint(request: VerifyResetRequest):
+    # The final reset rechecks and consumes the code in a transaction.
+    if not verify_otp(
+        request.challenge_id, str(request.email), request.otp, "forgot-password", consume=False
+    ):
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    return {"verified": True}
 
 
 @router.post("/reset-password")

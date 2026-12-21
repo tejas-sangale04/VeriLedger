@@ -23,7 +23,7 @@ import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { sendOTP, resetPassword } from '@/lib/otp'
+import { sendOTP, resetPassword, verifyResetOTP } from '@/lib/otp'
 
 export function ForgotPasswordPage() {
   const [step, setStep] = useState<
@@ -181,8 +181,7 @@ export function ForgotPasswordPage() {
     otpRefs.current[Math.min(pasted.length, 5)]?.focus()
   }
 
-  // Validate OTP format and open password modal
-  function handleContinue(e: FormEvent) {
+  async function handleContinue(e: FormEvent) {
     e.preventDefault()
     setError(null)
 
@@ -195,7 +194,22 @@ export function ForgotPasswordPage() {
       return
     }
 
-    setShowPasswordModal(true)
+    setLoading(true)
+    setMessage(null)
+    try {
+      const result = await verifyResetOTP(
+        email.trim().toLowerCase(), challengeId, verificationCode
+      )
+      if (!result?.verified) {
+        setError('Invalid or expired OTP')
+        return
+      }
+      setShowPasswordModal(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify code.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   // Close password modal
@@ -476,7 +490,7 @@ export function ForgotPasswordPage() {
                 }
                 className="w-full"
               >
-                Continue
+                {loading ? 'Please wait…' : 'Continue'}
               </Button>
 
               {/* Resend OTP */}

@@ -144,7 +144,7 @@ def create_otp(email, purpose):
     return challenge_id
 
 
-def verify_otp(challenge_id, email, otp, purpose):
+def verify_otp(challenge_id, email, otp, purpose, *, consume=True):
 
     if purpose not in ("signup", "forgot-password"):
         return False
@@ -196,7 +196,8 @@ def verify_otp(challenge_id, email, otp, purpose):
 
             return False
 
-        transaction.update(doc_ref, {"used": True, "verified_at": datetime.now(UTC)})
+        if consume:
+            transaction.update(doc_ref, {"used": True, "verified_at": datetime.now(UTC)})
 
         return True
 
