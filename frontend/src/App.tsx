@@ -1,5 +1,7 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
+import { useAuth } from '@/auth/AuthProvider'
+import { LandingPage } from '@/pages/LandingPage'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { AppLayout } from '@/components/AppLayout'
 import { BusinessRulesPage } from '@/pages/admin/BusinessRulesPage'
@@ -21,6 +23,9 @@ import { SignupPage } from '@/pages/SignupPage'
 import UserManagementPage from "@/pages/admin/UserManagementPage";
 
 export default function App() {
+  const location = useLocation()
+  const { user, loading } = useAuth()
+  if (!loading && !user && location.pathname === '/') return <LandingPage />
  
   return (
     <Routes>

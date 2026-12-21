@@ -69,7 +69,7 @@ if (user) {
     <main className="grid min-h-svh lg:grid-cols-2">
       <section className="hidden flex-col justify-between bg-brand p-12 text-primary-foreground lg:flex">
         <div className="flex items-center gap-3 text-lg font-semibold">
-          <BrandMark className="bg-primary-foreground/15" /> VeriLedger
+          <BrandMark className="rounded-lg bg-white p-1" /> VeriLedger
         </div>
         <div className="max-w-md">
           <h2 className="text-3xl font-semibold leading-tight">From supplier invoice to payment, with an agent doing the checking.</h2>
