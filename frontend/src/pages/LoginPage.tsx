@@ -1,5 +1,6 @@
+import { Spinner } from '@/components/Loading'
 import { signInWithEmailAndPassword } from 'firebase/auth'
-import { CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
@@ -138,7 +139,7 @@ if (user) {
               </p>
             )}
             <Button type="submit" disabled={submitting} className="w-full">
-              {submitting && <Loader2 className="animate-spin" />}
+              {submitting && <Spinner />}
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
             <div className="mt-6 text-center text-sm text-muted-foreground">

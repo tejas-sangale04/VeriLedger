@@ -33,6 +33,9 @@ def test_staff_cannot_see_the_dashboard(api) -> None:
 
 
 def test_metrics_after_a_mix_of_invoices(api, monkeypatch, po1) -> None:
+    from app.services.firestore import get_db
+
+    get_db().collection("upload_quotas").document("u-staff").set({"limit": 4})
     deliver(api, po1, milk="40")
     use(
         monkeypatch,

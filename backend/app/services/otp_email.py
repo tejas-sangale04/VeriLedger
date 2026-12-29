@@ -239,6 +239,28 @@ def send_otp(email, otp, purpose):
     # HTML email
     message.add_alternative(html_content, subtype="html")
 
+    deliver_message(message)
+
+
+def send_team_invite(email, company, role, code):
+    message = EmailMessage()
+    message["From"] = formataddr(
+        (os.getenv("SMTP_FROM_NAME", "VeriLedger"), os.environ["SMTP_FROM_EMAIL"])
+    )
+    message["To"] = email
+    message["Subject"] = f"Join {company} on VeriLedger"
+    message.set_content(
+        f"You have been invited to join {company} as {role}.\n\n"
+        "Open VeriLedger, select Sign up, then Join a company. Use this email address "
+        "and paste the invitation code below. You will also receive a separate email "
+        "verification code.\n\n"
+        f"{code}\n\nThis invitation expires in 48 hours. If you weren't expecting it, "
+        "you can ignore this email."
+    )
+    deliver_message(message)
+
+
+def deliver_message(message):
     with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ["SMTP_PORT"]), timeout=15) as server:
         server.starttls(context=ssl.create_default_context())
 

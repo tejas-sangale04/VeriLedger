@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.agents import explanation
+from app.agents.metered import AiPaused
 from app.models.invoice import AiUsage, Decision, Extracted, MatchIssueKind, MatchResult
 from app.pipeline.decide import Outcome
 from app.pipeline.money import rupees
@@ -194,6 +195,8 @@ def explain(
                 return Explanation(call.parsed.explanation.strip(), email, "agent")
             feedback = "\n".join(f"- {i}" for i in issues)
         logger.warning("Explanation failed its checks; using the template: %s", feedback)
+    except AiPaused:
+        return template(f)
     except Exception:
         logger.exception("Explanation Agent failed; using the template")
     return template(f)

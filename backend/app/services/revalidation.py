@@ -8,6 +8,7 @@ from app.pipeline.match import normalize_po_number
 from app.pipeline.status import transition
 from app.services import invoices as svc
 from app.services.tasks import enqueue_processing
+from app.services.tenancy import CompanyDB
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ def is_eligible_for_revalidation(
 
 
 def revalidate_pending_invoices(
-    db: firestore.Client,
+    db: CompanyDB,
     po_number: str,
     background: BackgroundTasks,
 ) -> None:
@@ -110,6 +111,7 @@ def revalidate_pending_invoices(
                     enqueue_processing(
                         invoice.invoice_id,
                         background,
+                        db.company_id,
                     )
                 except Exception:
                     logger.exception(

@@ -26,7 +26,7 @@ FAKE_TOKENS = {
 def _fake_verify(token: str) -> dict:
     if token not in FAKE_TOKENS:
         raise ValueError("invalid token")
-    return FAKE_TOKENS[token]
+    return {"company_id": "u-staff", **FAKE_TOKENS[token]}
 
 
 @pytest.fixture

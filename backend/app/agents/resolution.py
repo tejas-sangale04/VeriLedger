@@ -16,6 +16,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agents.metered import metered
 from app.agents.runtime import parse_json, run_agent
 from app.core.config import get_settings
 
@@ -71,7 +72,7 @@ class GeminiResolver:
         # The tool is bound to this invoice's supplier, so the agent is built per call.
         agent = LlmAgent(
             name="resolution_agent",
-            model=self.model,
+            model=metered(self.model),
             instruction=INSTRUCTION,
             tools=[search],
             generate_content_config=types.GenerateContentConfig(temperature=0),

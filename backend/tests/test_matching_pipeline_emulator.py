@@ -62,8 +62,7 @@ def test_held_invoice_passes_once_the_rest_is_delivered_and_reprocessed(
     inv = upload(api)
     assert inv["status"] == "on_hold"
     deliver(api, po1, milk="10", paneer=None)  # the rest of the milk, in a second receipt
-    res = api.post(f"/invoices/{inv['invoice_id']}/reprocess", headers=MANAGER)
-    assert res.status_code == 200, res.text
+    # Recording the delivery already requeues the held invoice in this company.
     again = api.get(f"/invoices/{inv['invoice_id']}", headers=STAFF).json()
     assert again["status"] == "posted"
 
@@ -141,11 +140,18 @@ def test_two_invoices_cannot_bill_the_same_delivery(api, monkeypatch, po1) -> No
 
 
 def test_same_total_within_a_week_under_a_new_number_needs_a_manager(api, monkeypatch, po1) -> None:
-    use(monkeypatch, invoice_json(), invoice_json(invoice_no="SD-1043", invoice_date="2026-10-24"))
+    # Use another order so the delivery does not auto-reprocess the held original.
+    supplier_id = api.get(f"/purchase-orders/{po1}", headers=STAFF).json()["supplier_id"]
+    other = purchase_order(api, supplier_id)
+    use(
+        monkeypatch,
+        invoice_json(),
+        invoice_json(invoice_no="SD-1043", invoice_date="2026-10-24", po_number=other),
+    )
     first = upload(api)
-    assert first["status"] == "on_hold"  # nothing delivered yet
-    deliver(api, po1)
-    second = upload(api)  # the held first invoice doesn't use up the delivery
+    assert first["status"] == "on_hold"
+    deliver(api, other)
+    second = upload(api)
     assert (second["status"], second["decision_rule"]) == ("pending_approval", "possible_duplicate")
     assert second["decision_reason"] == (
         f"{first['invoice_id']} is from the same supplier for the same total within a week, "

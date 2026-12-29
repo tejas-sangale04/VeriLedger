@@ -1,3 +1,4 @@
+import { OrderDocuments } from './OrderDocuments'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Truck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -49,6 +50,7 @@ export function PurchaseOrderDetailPage() {
         }
       />
       <div className="grid gap-6">
+        <OrderDocuments key={data.po_number} number={data.po_number} reference={data.po_ref} />
         <Card className="py-2">
           <CardHeader className="flex items-center justify-between pt-4">
             <CardTitle className="text-base">Items</CardTitle>
@@ -73,7 +75,9 @@ export function PurchaseOrderDetailPage() {
                 {data.items.map((l) => (
                   <TableRow key={l.line_id}>
                     <TableCell>{l.line_id}</TableCell>
-                    <TableCell className="font-medium">{l.name}</TableCell>
+                    <TableCell className="font-medium">{l.name}
+                    {l.hsn && <div className="text-xs text-muted-foreground">HSN {l.hsn}</div>}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatQty(l.qty)} {l.unit}
                     </TableCell>

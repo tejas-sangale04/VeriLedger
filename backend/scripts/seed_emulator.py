@@ -15,9 +15,10 @@ from fastapi import HTTPException
 from firebase_admin import auth
 
 from app.models.master_data import SupplierCreate
-from app.services.firebase import init_firebase, set_role_claim
+from app.services.firebase import init_firebase
 from app.services.firestore import get_db
 from app.services.master_data import create_supplier
+from app.services.tenancy import CompanyDB
 
 DEMO_PASSWORD = "password123"
 DEMO_USERS = {
@@ -39,15 +40,24 @@ def main() -> None:
     ):
         sys.exit("Emulator hosts are not set; refusing to touch real Firebase.")
     init_firebase()
+    users = {}
     for email, role in DEMO_USERS.items():
         try:
             user = auth.get_user_by_email(email)
         except auth.UserNotFoundError:
             user = auth.create_user(email=email, password=DEMO_PASSWORD, display_name=role.title())
-        set_role_claim(user.uid, role)
+        users[role] = user.uid
+        if not user.email_verified:
+            auth.update_user(user.uid, email_verified=True)
         print(f"{role:<8} {email} / {DEMO_PASSWORD}")
 
-    db = get_db()
+    owner = users["admin"]
+    for role, uid in users.items():
+        auth.set_custom_user_claims(uid, {"company_id": owner, "role": role})
+    client = get_db()
+    client.collection("company_profiles").document(owner).set({"name": "Demo Foods"}, merge=True)
+    client.collection("user_preferences").document(owner).set({"industry": "groceries"}, merge=True)
+    db = CompanyDB(client, owner)
     for supplier in DEMO_SUPPLIERS:
         try:
             print("supplier", create_supplier(db, supplier).supplier_id, supplier.name)

@@ -1,4 +1,7 @@
+from fastapi import HTTPException
 from firebase_admin import auth
+
+from app.services.tenancy import company_id
 
 VALID_ROLES = {"staff", "manager", "admin"}
 
@@ -18,20 +21,27 @@ def serialize_user(user):
     }
 
 
-def list_users():
+def require_member(user, workspace: str):
+    if company_id(user.uid, user.custom_claims) != workspace:
+        raise HTTPException(404, "User not found")
+
+
+def list_users(workspace: str):
     users = []
 
     for user in auth.list_users().iterate_all():
-        users.append(serialize_user(user))
+        if company_id(user.uid, user.custom_claims) == workspace:
+            users.append(serialize_user(user))
 
     return users
 
 
-def assign_role(uid: str, role: str):
+def assign_role(uid: str, role: str, workspace: str):
     if role not in {"staff", "manager"}:
         raise ValueError("Invalid role")
 
     user = auth.get_user(uid)
+    require_member(user, workspace)
 
     if user.disabled:
         raise ValueError("User account is disabled")
@@ -53,8 +63,9 @@ def assign_role(uid: str, role: str):
     return serialize_user(auth.get_user(uid))
 
 
-def update_user_status(uid: str, disabled: bool):
+def update_user_status(uid: str, disabled: bool, workspace: str):
     user = auth.get_user(uid)
+    require_member(user, workspace)
 
     claims = user.custom_claims or {}
 

@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/Loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileUp, X } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
@@ -10,7 +11,8 @@ import { ErrorState, NotLiveNotice } from '@/components/States'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { getInvoice, uploadInvoice } from '@/lib/api'
+import { UploadLimitManager } from './UploadLimitManager'
+import { apiFetch, getInvoice, uploadInvoice } from '@/lib/api'
 import { FEATURES } from '@/lib/features'
 import type { Invoice, InvoiceStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -52,7 +54,14 @@ function UploadedStatus({ uploaded }: { uploaded: Invoice }) {
 }
 
 export function UploadInvoicePage() {
-  const live = FEATURES.invoices.live
+  const enabled = FEATURES.invoices.live
+  const quota = useQuery({
+    queryKey: ['me', 'upload-quota'],
+    queryFn: () => apiFetch<{ used: number; limit: number; can_manage: boolean }>('/me/upload-quota'),
+    enabled,
+    refetchInterval: 30000,
+  })
+  const live = enabled && !!quota.data && quota.data.used < quota.data.limit
   const qc = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -61,6 +70,7 @@ export function UploadInvoicePage() {
 
   const mutation = useMutation({
     mutationFn: uploadInvoice,
+    onSettled: () => qc.invalidateQueries({ queryKey: ['me', 'upload-quota'] }),
     onSuccess: () => {
       toast.success('Invoice uploaded. The agent is checking it now.')
       qc.invalidateQueries({ queryKey: ['invoices'] })
@@ -86,9 +96,20 @@ export function UploadInvoicePage() {
   return (
     <>
       <PageHeader title="Upload invoice" description="Drop a supplier invoice. The agent reads it, matches it to the PO and deliveries, and decides what happens next." />
-      {!live && <NotLiveNotice feature="invoices">Upload is switched off until invoice intake is built.</NotLiveNotice>}
+      {!enabled && <NotLiveNotice feature="invoices">Upload is switched off until invoice intake is built.</NotLiveNotice>}
       <Card>
         <CardContent className="grid gap-4">
+          {enabled && quota.isPending && <span className="flex items-center gap-2"><Spinner /> Checking upload allowance...</span>}
+          {quota.isError && <ErrorState error={quota.error} />}
+          {enabled && quota.data && (
+            <div role="status" className="text-sm">
+              <strong>{quota.data.used} of {quota.data.limit} uploads used</strong>
+              <p className="text-muted-foreground">
+                {live ? 'This allowance does not reset. Deleting an invoice does not restore an upload.'
+                  : 'Upload limit reached. Contact VeriLedger to request more uploads.'}
+              </p>
+            </div>
+          )}
           <div
             role="button"
             tabIndex={live ? 0 : -1}
@@ -122,8 +143,8 @@ export function UploadInvoicePage() {
                 <Button size="sm" variant="ghost" aria-label="Remove file" onClick={() => setFile(null)}>
                   <X />
                 </Button>
-                <Button size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate(file)}>
-                  {mutation.isPending ? 'Uploading…' : 'Upload'}
+                <Button size="sm" disabled={!live || mutation.isPending} onClick={() => mutation.mutate(file)}>
+                  {mutation.isPending ? <><Spinner /> Uploading…</> : 'Upload'}
                 </Button>
               </div>
             </div>
@@ -133,6 +154,7 @@ export function UploadInvoicePage() {
           {mutation.data && <UploadedStatus key={mutation.data.invoice_id} uploaded={mutation.data} />}
         </CardContent>
       </Card>
+      {enabled && quota.data?.can_manage && <UploadLimitManager />}
     </>
   )
 }

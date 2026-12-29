@@ -1,17 +1,24 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+)
 
 from app.api.deps import Cursor, Db, Limit
-from app.core.config import get_settings
 from app.models.common import Page
 from app.models.invoice import (
     ApproveRequest,
     AuditEntry,
     EmailDraft,
     EmailStatus,
-    FileLink,
     Invoice,
     InvoiceStatus,
     LedgerEntry,
@@ -23,7 +30,7 @@ from app.pipeline.post import post_invoice
 from app.pipeline.runner import AGENT
 from app.pipeline.status import transition
 from app.services import invoices as svc
-from app.services import mailer
+from app.services import limits, mailer
 from app.services.auth import require_role
 from app.services.files import MAX_BYTES, InvalidFile
 from app.services.storage import Storage, get_storage
@@ -39,7 +46,7 @@ StorageDep = Annotated[Storage, Depends(get_storage)]
 
 def _enqueue_or_fail(db: Db, invoice_id: str, background: BackgroundTasks) -> None:
     try:
-        enqueue_processing(invoice_id, background)
+        enqueue_processing(invoice_id, background, db.company_id)
     except Exception:
         logger.exception("Could not queue invoice", extra={"invoice_id": invoice_id})
         transition(
@@ -87,16 +94,15 @@ def get_invoice(invoice_id: str, db: Db, _: CurrentUser = Staff) -> Invoice:
     return svc.get_invoice(db, invoice_id)
 
 
-@router.get("/invoices/{invoice_id}/file", response_model=FileLink)
+@router.get("/invoices/{invoice_id}/file")
 def get_invoice_file(
     invoice_id: str, db: Db, storage: StorageDep, _: CurrentUser = Staff
-) -> FileLink:
-    """A short-lived signed link to the original file."""
+) -> Response:
     doc = svc.get_invoice_doc(db, invoice_id)
-    return FileLink(
-        url=storage.signed_url(doc["file_path"], doc["content_type"]),
-        content_type=doc["content_type"],
-        expires_in_seconds=get_settings().file_url_ttl_seconds,
+    return Response(
+        content=storage.read(db.invoice_path(doc)),
+        media_type=doc["content_type"],
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 
@@ -138,13 +144,16 @@ def approve_invoice(
 def reject_invoice(
     invoice_id: str, body: RejectRequest, db: Db, user: CurrentUser = Manager
 ) -> Invoice:
-    if body.email:
-        # Refuse before rejecting if the email can't go out, so nothing is half done.
-        svc.email_recipient(db, svc.get_invoice_doc(db, invoice_id))
-    invoice = svc.reject(db, invoice_id, user, body.reason)
-    if body.email:
-        invoice = svc.email_supplier(db, invoice_id, user, body.email)
-    return invoice
+    if not body.email:
+        return svc.reject(db, invoice_id, user, body.reason)
+    svc.email_recipient(db, svc.get_invoice_doc(db, invoice_id))
+    reservation = limits.supplier_send(db.client, user.uid)
+    try:
+        svc.reject(db, invoice_id, user, body.reason)
+    except Exception:
+        limits.cancel_unused_send(db.client, reservation)
+        raise
+    return svc.email_supplier(db, invoice_id, user, body.email, reservation=reservation)
 
 
 @router.post("/invoices/{invoice_id}/email-supplier", response_model=Invoice)
@@ -158,10 +167,13 @@ def email_supplier(
 
 @router.post("/invoices/{invoice_id}/email-draft", response_model=EmailDraft)
 def email_draft(
-    invoice_id: str, db: Db, rejected: bool = False, _: CurrentUser = Manager
+    invoice_id: str, db: Db, rejected: bool = False, user: CurrentUser = Manager
 ) -> EmailDraft:
     """The Explanation Agent writes the email to the supplier. Nothing is sent: a manager reads
     it first. `rejected=true` words it as a rejection."""
+    limits.consume(
+        db.client, "draft", user.uid, 10, "Limit of 10 supplier drafts per hour reached."
+    )
     return svc.draft_supplier_email(db, invoice_id, rejected)
 
 

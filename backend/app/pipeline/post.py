@@ -16,6 +16,7 @@ from app.models.invoice import InvoiceStatus as S
 from app.models.master_data import POStatus
 from app.pipeline.money import rupees
 from app.pipeline.status import InvalidTransition, InvoiceNotFound, apply_transition
+from app.services.tenancy import CompanyDB
 
 POSTABLE = frozenset({S.auto_approved, S.approved})
 
@@ -36,7 +37,7 @@ def po_status(po: dict, billed: dict[str, Decimal]) -> POStatus:
     return POStatus.open
 
 
-def post_invoice(db: firestore.Client, invoice_id: str, actor: str) -> S:
+def post_invoice(db: CompanyDB, invoice_id: str, actor: str) -> S:
     """Post an approved invoice. Returns its status afterwards: posted, or blocked_duplicate
     when another invoice with the same supplier and number is already in the ledger."""
     ref = db.collection("invoices").document(invoice_id)

@@ -75,7 +75,13 @@ def test_set_role_requires_admin(client: TestClient) -> None:
 
 def test_admin_can_set_role(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, str]] = []
-    monkeypatch.setattr(firebase, "get_user", lambda uid: SimpleNamespace(email="x@example.com"))
+    monkeypatch.setattr(
+        firebase,
+        "get_user",
+        lambda uid: SimpleNamespace(
+            uid=uid, custom_claims={"company_id": "u-staff"}, email="x@example.com"
+        ),
+    )
     monkeypatch.setattr(firebase, "set_role_claim", lambda uid, role: calls.append((uid, role)))
 
     res = client.put(

@@ -13,6 +13,7 @@ from app.pipeline.status import InvalidTransition, transition
 from app.services import firebase
 from app.services.firestore import get_db
 from app.services.storage import LocalStorage, get_storage
+from app.services.tenancy import CompanyDB
 from tests.conftest import _fake_verify, bearer
 from tests.emulator_utils import clear_firestore
 
@@ -70,19 +71,17 @@ def test_upload_creates_record_then_pipeline_routes_to_review(api: TestClient) -
     ]
 
 
-def test_signed_file_link_serves_the_original_bytes(api: TestClient) -> None:
+def test_authenticated_download_serves_the_original_bytes(api: TestClient) -> None:
     upload(api)
-    link = api.get("/invoices/INV-1/file", headers=STAFF).json()
-    assert link["content_type"] == "application/pdf"
-    res = api.get(link["url"].removeprefix("http://testserver"))
+    res = api.get("/invoices/INV-1/file", headers=STAFF)
     assert res.status_code == 200
     assert res.content == PDF
     assert res.headers["content-type"] == "application/pdf"
-    tampered = link["url"].replace("INV", "x").replace("sig=", "sig=0")
-    assert api.get(tampered.removeprefix("http://testserver")).status_code == 403
+    assert api.get("/invoices/INV-1/file").status_code == 401
 
 
 def test_list_filters_by_status_and_paginates(api: TestClient) -> None:
+    get_db().collection("upload_quotas").document("u-staff").set({"limit": 3})
     for i in range(3):
         upload(api, PDF + str(i).encode(), f"{i}.pdf")
     page = api.get("/invoices?limit=2", headers=STAFF).json()
@@ -105,9 +104,20 @@ def test_staff_can_reprocess_and_it_is_audited(api: TestClient) -> None:
     assert actions[3:] == ["reprocess_requested", "processing_started", "extraction_unavailable"]
 
 
+def test_manual_limit_shared_by_everyone_on_invoice(api):
+    upload(api)
+    path = "/invoices/INV-1/reprocess"
+    for number, user in enumerate((STAFF, MANAGER), start=1):
+        res = api.post(path, headers=user)
+        assert res.status_code == 200
+        assert res.json()["manual_reprocess_count"] == number
+    assert api.post(path, headers=STAFF).status_code == 429
+    assert [a for a, _, _ in audit_actions(api, "INV-1")].count("reprocess_requested") == 2
+
+
 def test_reprocess_refused_for_invoices_that_are_not_stuck(api: TestClient) -> None:
     upload(api)
-    db = get_db()
+    db = CompanyDB(get_db(), "u-staff")
     db.collection("invoices").document("INV-1").update({"status": "pending_approval"})
     res = api.post("/invoices/INV-1/reprocess", headers=MANAGER)
     assert res.status_code == 409
@@ -116,7 +126,7 @@ def test_reprocess_refused_for_invoices_that_are_not_stuck(api: TestClient) -> N
 
 def test_transition_is_idempotent_and_guards_unsafe_moves(api: TestClient) -> None:
     upload(api)
-    db = get_db()
+    db = CompanyDB(get_db(), "u-staff")
     # needs_review -> received twice: second call is a no-op, so only one audit entry.
     transition(db, "INV-1", S.received, actor="u", action="x")
     transition(db, "INV-1", S.received, actor="u", action="x")
@@ -129,7 +139,7 @@ def test_transition_is_idempotent_and_guards_unsafe_moves(api: TestClient) -> No
 
 def test_concurrent_workers_produce_one_transition(api: TestClient) -> None:
     upload(api)
-    db = get_db()
+    db = CompanyDB(get_db(), "u-staff")
     transition(db, "INV-1", S.received, actor="u", action="reset")
     errors: list[Exception] = []
 
@@ -152,7 +162,7 @@ def test_concurrent_workers_produce_one_transition(api: TestClient) -> None:
 
 def test_pipeline_resumes_from_saved_status(api: TestClient) -> None:
     upload(api)
-    db = get_db()
+    db = CompanyDB(get_db(), "u-staff")
     calls: list[str] = []
     transition(db, "INV-1", S.received, actor="u", action="reset")
     transition(db, "INV-1", S.extracting, actor="agent", action="processing_started")
@@ -184,7 +194,7 @@ def test_errors_retry_then_fail_safe_to_a_person(api: TestClient, monkeypatch) -
 
 
 def test_queue_failure_marks_invoice_failed_not_lost(api: TestClient, monkeypatch) -> None:
-    def broken(invoice_id, background):
+    def broken(invoice_id, background, company_id):
         raise ConnectionError("Cloud Tasks unavailable")
 
     monkeypatch.setattr("app.api.invoices.enqueue_processing", broken)

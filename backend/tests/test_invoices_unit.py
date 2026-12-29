@@ -154,6 +154,6 @@ def test_upload_rejects_non_invoice_files(client: TestClient) -> None:
     assert res.json()["error"]["message"] == "Upload a PDF, PNG or JPEG file"
 
 
-def test_file_link_with_bad_signature_is_refused(client: TestClient) -> None:
+def test_legacy_file_route_is_disabled(client: TestClient) -> None:
     res = client.get("/files/invoices/x.pdf?ct=application/pdf&expires=9999999999&sig=bad")
-    assert res.status_code == 403
+    assert res.status_code == 404

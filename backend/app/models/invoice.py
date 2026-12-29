@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints, field_validator
 
@@ -171,7 +171,21 @@ class EmailStatus(BaseModel):
     sender: str | None = None
 
 
+class ExtractionAttempt(BaseModel):
+    provider: Literal["Docling", "RapidOCR", "Local", "Gemini"]
+    outcome: Literal["passed", "fallback", "retry", "review"] = "passed"
+    scores: dict[str, float] = {}
+    problems: dict[str, list[str]] = {}
+    threshold: float | None = None
+
+    def flag(self, field: str, message: str):
+        messages = self.problems.setdefault(field, [])
+        if message not in messages:
+            messages.append(message)
+
+
 class Invoice(BaseModel):
+    extraction_report: list[ExtractionAttempt] = []
     invoice_id: str
     status: InvoiceStatus
     status_reason: str | None = None
@@ -202,6 +216,7 @@ class Invoice(BaseModel):
     ledger_key: str | None = None
     posted_by: str | None = None
     processing_attempts: int = 0
+    manual_reprocess_count: int = 0
     created_at: datetime
     updated_at: datetime
     status_times: dict[str, datetime] = {}
@@ -239,11 +254,6 @@ class LedgerEntry(BaseModel):
     posted_at: datetime
 
 
-class FileLink(BaseModel):
-    url: str
-    content_type: str
-    expires_in_seconds: int
-
-
 class ProcessInvoiceTask(BaseModel):
+    company_id: str
     invoice_id: str

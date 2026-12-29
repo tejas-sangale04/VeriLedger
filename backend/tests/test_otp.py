@@ -10,9 +10,14 @@ from app.core.errors import register_error_handlers
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(otp.limits, "consume", Mock())
+    monkeypatch.setattr(otp.captcha, "verify", Mock())
     app = FastAPI()
     register_error_handlers(app)
+    from app.services.firestore import get_db
+
+    app.dependency_overrides[get_db] = lambda: Mock()
     app.include_router(otp.router)
     return TestClient(app)
 

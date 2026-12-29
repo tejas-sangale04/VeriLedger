@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/Loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -69,7 +70,7 @@ export function RecordDeliveryPage() {
         <Card>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
-              <Label htmlFor="po">Purchase order</Label>
+              <Label htmlFor="po">Purchase order {openPos.isPending && <Spinner />}</Label>
               <NativeSelect id="po" required value={poNumber} onChange={(e) => choosePo(e.target.value)} disabled={openPos.isPending}>
                 <option value="">{openPos.isPending ? 'Loading…' : 'Choose an open purchase order'}</option>
                 {openPos.data?.map((p) => (
@@ -150,7 +151,7 @@ export function RecordDeliveryPage() {
               </CardContent>
               <CardFooter className="justify-end gap-2 border-t pt-6">
                 <Button type="submit" disabled={mutation.isPending}>
-                  {mutation.isPending ? 'Saving…' : 'Record delivery'}
+                  {mutation.isPending ? <><Spinner /> Saving…</> : 'Record delivery'}
                 </Button>
               </CardFooter>
             </>

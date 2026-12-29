@@ -4,6 +4,7 @@ import {
   CheckSquare,
   FileText,
   Home,
+  Package,
   type LucideIcon,
   Settings2,
   ShoppingCart,
@@ -29,6 +30,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: '/purchase-orders', label: 'Purchase orders', icon: ShoppingCart, minimum: 'staff' },
       { to: '/deliveries/new', label: 'Record delivery', icon: Truck, minimum: 'staff' },
+      { to: '/products', label: 'Product Master', icon: Package, minimum: 'staff' },
       { to: '/suppliers', label: 'Suppliers', icon: Users, minimum: 'staff' },
     ],
   },
@@ -47,6 +49,9 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { to: '/dashboard', label: 'Dashboard', icon: BarChart3, minimum: 'manager' },
     ],
   },
+  { section: 'Settings', items: [
+    { to: '/settings/company', label: 'Company details', icon: Settings2, minimum: 'staff' },
+  ] },
   { section: 'Admin', items: [{ to: '/settings/rules', label: 'Business rules', icon: Settings2, minimum: 'admin' },
     {
   to: '/admin/users',

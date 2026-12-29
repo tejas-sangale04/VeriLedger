@@ -23,6 +23,7 @@ _STATUS_CODES = {
     404: "not_found",
     409: "conflict",
     422: "validation_error",
+    429: "too_many_requests",
 }
 
 

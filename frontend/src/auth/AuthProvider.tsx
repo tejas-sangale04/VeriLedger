@@ -21,6 +21,7 @@ import { auth } from '@/lib/firebase'
 interface AuthState {
   user: User | null
   role: Role | null
+  canEditCompany: boolean
   loading: boolean
   signOut: () => Promise<void>
 }
@@ -37,6 +38,10 @@ export function AuthProvider({
   const [loading, setLoading] = useState(true)
 
   const queryClient = useQueryClient()
+  const [canEditCompany, setCanEditCompany] = useState(false)
+  const [workspaceRevision, setWorkspaceRevision] = useState(0)
+  const userWasVerified = useRef(false)
+  const lastWorkspace = useRef<string | null>(null)
   const lastUid = useRef<string | null>(null)
 
   useEffect(() => {
@@ -53,6 +58,7 @@ export function AuthProvider({
 
         if (uid !== lastUid.current) {
           queryClient.clear()
+          setCanEditCompany(false)
           setLoading(true)
           setRole(null)
         }
@@ -60,11 +66,13 @@ export function AuthProvider({
         lastUid.current = uid
 
         try {
+          let nextWorkspace = uid
           let nextRole: Role | null = null
 
           if (next) {
             const { claims } =
               await next.getIdTokenResult()
+            if (typeof claims.company_id === 'string') nextWorkspace = claims.company_id
 
             if (
               claims.role === 'staff' ||
@@ -82,8 +90,17 @@ export function AuthProvider({
             return
           }
 
+          if (nextWorkspace !== lastWorkspace.current) {
+            queryClient.clear()
+            if (userWasVerified.current && lastWorkspace.current && nextWorkspace) {
+              setWorkspaceRevision(value => value + 1)
+            }
+            lastWorkspace.current = nextWorkspace
+          }
+          userWasVerified.current = next?.emailVerified ?? false
           setUser(next)
           setRole(nextRole)
+          setCanEditCompany(nextRole === "admin" || (!!uid && uid === nextWorkspace))
 
         } catch {
           if (
@@ -91,6 +108,7 @@ export function AuthProvider({
             currentRevision === revision
           ) {
             setUser(next)
+            setCanEditCompany(false)
             setRole(null)
           }
         } finally {
@@ -112,8 +130,10 @@ export function AuthProvider({
 
   return (
     <AuthContext.Provider
+      key={workspaceRevision}
       value={{
         user,
+        canEditCompany,
         role,
         loading,
         signOut: () => fbSignOut(auth),

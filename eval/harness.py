@@ -24,7 +24,7 @@ RECEIVED_ON = "2026-10-19"
 def verify_token(token: str) -> dict:
     if token not in TOKENS:
         raise ValueError("invalid token")
-    return TOKENS[token]
+    return {"company_id": "eval-staff", **TOKENS[token]}
 
 
 def make_client(storage_dir: Path) -> tuple[TestClient, LocalStorage]:

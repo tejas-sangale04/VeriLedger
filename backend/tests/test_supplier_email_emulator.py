@@ -194,3 +194,27 @@ def test_no_draft_before_the_invoice_is_read(api, monkeypatch, po1, smtp) -> Non
     assert inv["status"] == "needs_review"
     res = api.post(f"/invoices/{inv['invoice_id']}/email-draft", headers=MANAGER)
     assert res.status_code == 409
+
+
+def test_shared_supplier_limit_and_midnight_reset(api, monkeypatch, po1, smtp):
+    from datetime import UTC, datetime, timedelta
+
+    from app.services import limits
+    from app.services.firestore import get_db
+
+    inv = waiting(api, monkeypatch)
+    path = f"/invoices/{inv}"
+    db = get_db()
+    (ref, end), _ = limits.supplier_send(db, "u-manager")
+    assert end.astimezone(limits.IST).hour == 0
+    for _ in range(4):
+        assert api.post(path + "/email-supplier", json=EMAIL, headers=MANAGER).is_success
+    assert api.post(path + "/email-supplier", json=EMAIL, headers=MANAGER).status_code == 429
+    body = {"reason": "Overbilled", "email": EMAIL}
+    assert api.post(path + "/reject", json=body, headers=MANAGER).status_code == 429
+    assert api.get(path, headers=STAFF).json()["status"] == "pending_approval"
+    assert api.post(path + "/email-supplier", json=EMAIL, headers=ADMIN).is_success
+    ref.update({"expires_at": datetime.now(UTC) - timedelta(seconds=1)})
+    assert api.post(path + "/reject", json=body, headers=MANAGER).is_success
+    assert ref.get().get("used") == 1
+    assert limits.platform_usage.snapshot(db)["usage"]["sent"] == 6

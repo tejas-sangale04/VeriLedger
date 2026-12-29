@@ -12,19 +12,21 @@ from decimal import Decimal
 from google.cloud import firestore
 
 from app.agents import resolution
+from app.agents.metered import AiPaused
 from app.models.invoice import AiUsage, Extracted, Resolution
 from app.models.invoice import MatchIssueKind as K
 from app.models.master_data import POStatus
 from app.pipeline import lookup
 from app.pipeline.match import match_invoice, normalize_po_number, pair_lines
 from app.pipeline.money import qty_text, rupees
+from app.services.tenancy import CompanyDB
 
 logger = logging.getLogger(__name__)
 
 OPEN = {POStatus.open.value, POStatus.partially_billed.value}
 
 
-def open_pos(db: firestore.Client, supplier_id: str) -> list[dict]:
+def open_pos(db: CompanyDB, supplier_id: str) -> list[dict]:
     docs = (
         db.collection("purchase_orders")
         .where(filter=firestore.FieldFilter("supplier_id", "==", supplier_id))
@@ -69,7 +71,7 @@ def _parse_date(raw: str) -> date | None:
         return None
 
 
-def search_tool(db: firestore.Client, me: dict, supplier_id: str) -> resolution.SearchTool:
+def search_tool(db: CompanyDB, me: dict, supplier_id: str) -> resolution.SearchTool:
     def search_open_purchase_orders(
         item_name: str = "", ordered_after: str = "", ordered_before: str = ""
     ) -> dict:
@@ -143,7 +145,7 @@ def _invoice_for_agent(e: Extracted, supplier: dict) -> dict:
 
 
 def resolve(
-    db: firestore.Client,
+    db: CompanyDB,
     me: dict,
     extracted: Extracted,
     supplier: dict,
@@ -163,6 +165,10 @@ def resolve(
         call = resolver.resolve(
             _invoice_for_agent(extracted, supplier),
             search_tool(db, me, supplier["supplier_id"]),
+        )
+    except AiPaused:
+        return None, Resolution(
+            message=f"{no_po}. AI lookup is unavailable. Please review manually."
         )
     except Exception:
         logger.exception("Resolution Agent failed", extra={"invoice_id": me["invoice_id"]})

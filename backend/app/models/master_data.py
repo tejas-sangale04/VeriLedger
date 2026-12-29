@@ -3,8 +3,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
+from uuid import uuid4
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator, model_validator
+
+from app.models.user import Industry
 
 # Quantities and tax rates are Decimals (sent as strings in JSON) so no float rounding creeps in.
 # Money is always integer paise (Rs 60.00 = 6000).
@@ -30,6 +33,34 @@ class SupplierCreate(BaseModel):
         if not re.fullmatch(GSTIN_PATTERN, value):
             raise ValueError("GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5")
         return value
+
+
+CompanyName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=120,
+        pattern=r"^[^\x00-\x1f\x7f\u2028\u2029]+$",
+    ),
+]
+
+
+class CompanyProfile(BaseModel):
+    name: CompanyName
+    gstin: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)] | None = None
+    address: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True,
+                max_length=400,
+                pattern=r"^[^\x00-\x09\x0b\x0c\x0e-\x1f\x7f]*$",
+            ),
+        ]
+        | None
+    ) = None
+    _gstin = field_validator("gstin")(SupplierCreate._gstin.__func__)
 
 
 class SupplierUpdate(BaseModel):
@@ -61,7 +92,59 @@ class POStatus(StrEnum):
 PORef = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None
 
 
+ProductCode = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=40, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$", to_upper=True
+    ),
+]
+HSN = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{4}(?:[0-9]{2}){0,2}$")
+]
+
+
+class ProductInput(BaseModel):
+    name: NonEmpty
+    industry: Industry
+    unit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+    hsn: HSN
+    tax_rate: TaxRate | None = None
+    verified: bool = False
+    source: NonEmpty | None = None
+
+    @model_validator(mode="after")
+    def check_verified(self):
+        if self.verified and (self.tax_rate is None or not self.source):
+            raise ValueError("A verified rate requires an explicit GST rate and source")
+        return self
+
+
+class ProductCreate(ProductInput):
+    code: ProductCode = Field(default_factory=lambda: uuid4().hex.upper())
+
+
+class Product(ProductInput):
+    code: ProductCode
+    active: bool
+    verified_by: str | None
+    verified_at: datetime | None
+    updated_at: datetime
+    updated_by: str
+    revision: int
+
+
+class ProductEdit(ProductInput):
+    revision: int
+
+
+class ProductStatus(BaseModel):
+    active: bool
+    revision: int
+
+
 class POItemCreate(BaseModel):
+    product_code: ProductCode | None = None
+    product_revision: int | None = None
     name: NonEmpty
     qty: Quantity
     unit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
@@ -70,6 +153,10 @@ class POItemCreate(BaseModel):
 
 
 class POItem(POItemCreate):
+    hsn: HSN | None = None
+    tax_verified_by: str | None = None
+    tax_verified_at: datetime | None = None
+    tax_source: str | None = None
     line_id: str
 
 

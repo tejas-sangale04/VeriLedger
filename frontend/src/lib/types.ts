@@ -16,6 +16,9 @@ export interface Supplier {
 export type POStatus = 'open' | 'partially_billed' | 'fully_billed' | 'closed'
 
 export interface POLine {
+  product_code?: string | null
+  product_revision?: number | null
+  hsn?: string | null
   line_id: string
   name: string
   qty: string
@@ -165,7 +168,16 @@ export interface EmailStatus {
   sender: string | null
 }
 
+export interface ExtractionAttempt {
+  provider: 'Docling' | 'RapidOCR' | 'Local' | 'Gemini'
+  outcome: 'passed' | 'fallback' | 'retry' | 'review'
+  scores: Record<string, number>
+  problems: Record<string, string[]>
+  threshold: number | null
+}
+
 export interface Invoice {
+  extraction_report?: ExtractionAttempt[]
   invoice_id: string
   status: InvoiceStatus
   status_reason: string | null
@@ -196,6 +208,7 @@ export interface Invoice {
   ledger_key: string | null
   posted_by: string | null
   processing_attempts: number
+  manual_reprocess_count?: number
   created_at: string
   updated_at: string
   status_times: Record<string, string>

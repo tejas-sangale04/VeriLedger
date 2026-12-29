@@ -5,10 +5,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
-from app.api.deps import Db
+from app.api.deps import RootDb
 from app.core.config import get_settings
 from app.models.invoice import ProcessInvoiceTask
 from app.pipeline.runner import process_invoice
+from app.services.tenancy import CompanyDB
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["internal"], include_in_schema=False)
@@ -40,12 +41,17 @@ def verify_cloud_tasks_caller(authorization: Annotated[str | None, Header()] = N
 @router.post("/tasks/process-invoice", dependencies=[Depends(verify_cloud_tasks_caller)])
 def process_invoice_task(
     body: ProcessInvoiceTask,
-    db: Db,
+    db: RootDb,
     retry_count: Annotated[int, Header(alias="X-CloudTasks-TaskRetryCount")] = 0,
 ) -> Response:
     attempt = retry_count + 1
     try:
-        process_invoice(db, body.invoice_id, attempt, get_settings().max_processing_attempts)
+        process_invoice(
+            CompanyDB(db, body.company_id),
+            body.invoice_id,
+            attempt,
+            get_settings().max_processing_attempts,
+        )
     except Exception:
         # A non-2xx response makes Cloud Tasks retry with backoff.
         return Response(status_code=500)

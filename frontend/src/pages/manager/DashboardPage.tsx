@@ -19,7 +19,7 @@ const DECISIONS = [
 // Pipeline steps in the order they run.
 const STEPS = [
   ['start', 'Duplicate file check'],
-  ['extract', 'Reading (Gemini)'],
+  ['extract', 'Reading (Veriagent)'],
   ['validate', 'Checks'],
   ['match', 'Matching'],
   ['decide', 'Decision'],
@@ -117,7 +117,7 @@ export function DashboardPage() {
         <Stat
           label="Avg tokens per invoice"
           value={m?.avg_tokens != null ? Math.round(m.avg_tokens).toLocaleString('en-IN') : dash}
-          note={m?.avg_ai_calls != null ? `${m.avg_ai_calls.toFixed(1)} model calls · ${seconds(m.avg_ai_latency_seconds)} in Gemini` : undefined}
+          note={m?.avg_ai_calls != null ? `${m.avg_ai_calls.toFixed(1)} model calls · ${seconds(m.avg_ai_latency_seconds)} in Veriagent` : undefined}
         />
         <Stat label="Needed a retry" value={m ? String(m.retried_invoices) : dash} note="More than one processing attempt" />
       </div>

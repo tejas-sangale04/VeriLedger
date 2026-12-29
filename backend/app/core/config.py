@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     firestore_database: str = "(default)"
     cors_origins: list[str] = ["http://localhost:5173"]
     log_level: str = "INFO"
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
+    turnstile_hostname: str = ""
+    turnstile_local_test: bool = False
+    upload_admin_uid: str = ""
+    upload_admin_email: str = ""
 
     # Public base URL of this API. Used for local file links and as the Cloud Tasks target.
     api_base_url: str = "http://localhost:8000"
@@ -48,7 +54,7 @@ class Settings(BaseSettings):
     # Extraction Agent. "gemini" calls Gemini on Vertex AI (needs GOOGLE_GENAI_USE_VERTEXAI,
     # GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION, as in Coffee-Barista). "disabled" sends
     # every invoice to a person instead, for local dev without Google Cloud credentials.
-    extractor: Literal["gemini", "disabled"] = "gemini"
+    extractor: Literal["hybrid", "gemini", "disabled"] = "hybrid"
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_seconds: float = 60
     # Explanation and Resolution agents. Unset follows EXTRACTOR. "disabled" uses the
@@ -60,6 +66,11 @@ class Settings(BaseSettings):
     gemini_input_usd_per_mtok: float = 0.30
     gemini_output_usd_per_mtok: float = 2.50
     usd_to_inr: float = 88.0
+
+    # Optional details printed on supplier-facing purchase orders.
+    po_buyer_name: str = ""
+    po_buyer_gstin: str = ""
+    po_delivery_address: str = ""
 
     # Emails to suppliers (a rejection, or a question about a held invoice). "disabled" sends
     # nothing; "smtp" sends through any mail account, e.g. Gmail with an app password.
@@ -79,7 +90,7 @@ class Settings(BaseSettings):
 
     @property
     def agents_enabled(self) -> bool:
-        return (self.exception_agents or self.extractor) == "gemini"
+        return (self.exception_agents or self.extractor) != "disabled"
 
     @property
     def firebase_project(self) -> str:

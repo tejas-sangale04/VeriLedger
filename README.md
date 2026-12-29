@@ -4,6 +4,10 @@ An agent-based accounts-payable system. Staff create purchase orders and record 
 
 The full specification and build plan is in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). The backend stack follows the Coffee-Barista project (FastAPI, Google ADK, Gemini 2.5 Flash on Vertex AI, Firestore, Firebase Auth, Cloud Run).
 
+## Company isolation
+
+Every independent signup starts in a private workspace. Firebase assigns a server-managed `company_id` claim using the founder's UID. Existing accounts without that claim use their own UID. Industry and company name never grant access. Roles are unchanged. Accounts provisioned by a trusted operator with the same claim can share business records. New founders become company administrators. From User management they can invite new employees as staff or managers. Invited users select Join a company during signup and inherit the company profile and industry. See [rollout and verification](docs/company-isolation.md).
+
 ## Status
 
 | Phase | Scope | State |
@@ -32,7 +36,7 @@ Every screen is now live. `frontend/src/lib/features.ts` still holds a flag per 
 - Staff upload invoice PDFs or images. The file type is checked from its bytes (not the browser's claim), the file is stored, the invoice is created as `received` and the upload returns at once. A background job then moves it through the pipeline; the screens update live.
 - Every status change and its audit entry are written in one Firestore transaction. Illegal moves (for example `matched` straight to `posted`) are refused, repeated moves are no-ops, and the pipeline resumes from the saved status after a restart.
 - Errors are retried; after the last attempt the invoice ends in `failed` for a person to check, never in silent failure. Managers can reprocess invoices that are on hold, need review or failed.
-- Invoice files are only reachable through short-lived signed links.
+- The invoice file endpoint checks company membership and returns the document bytes directly.
 - The Extraction Agent (Google ADK, Gemini 2.5 Flash on Vertex AI, temperature 0) reads each invoice into a strict schema, copying values as printed with a confidence per field. It never calculates. Output that doesn't match the schema is never used.
 - Code then converts amounts to paise and checks them: required fields, quantity x price = line amount, line amounts = subtotal, CGST = SGST or IGST alone, GST = taxable value x rate, subtotal + GST = total (each within Rs 1), and every field's confidence against the admin's minimum. If anything fails, the problems are sent back to Gemini once; if the second reading still fails, the invoice goes to a person with the reasons listed. Gemini timeouts and errors are retried by the background task.
 - Tokens, calls and latency are recorded on each invoice for the Phase 8 dashboard.
@@ -53,7 +57,7 @@ Every screen is now live. `frontend/src/lib/features.ts` still holds a flag per 
 
 | Setting | Local default | Production |
 |---|---|---|
-| `STORAGE_MODE` | `local` (files in `backend/.data/uploads`) | `gcs` with `GCS_BUCKET`; links are V4 signed URLs signed through IAM, so the Cloud Run service account needs Service Account Token Creator on itself |
+| `STORAGE_MODE` | `local` (files in `backend/.data/uploads`) | `gcs` with a private `GCS_BUCKET` and backend object read/write access |
 | `TASKS_MODE` | `inline` (runs in the API process after the upload response, same retry logic) | `cloud_tasks` with `TASKS_QUEUE`, `TASKS_LOCATION`, `TASKS_SERVICE_ACCOUNT` and `API_BASE_URL` |
 | `MAX_PROCESSING_ATTEMPTS` | 5 | Must match the Cloud Tasks queue's max attempts |
 | `EXTRACTOR` | `disabled` in `.env.example` (no Google Cloud credentials needed; invoices go to review) | `gemini` (the default), with `GOOGLE_GENAI_USE_VERTEXAI=TRUE`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`; the service account needs Vertex AI User |
@@ -142,3 +146,91 @@ Needs the emulators running; the report lands in `eval/reports/`. Accuracy, late
 ## Deploy
 
 `backend/Dockerfile` and `frontend/Dockerfile` build separate Cloud Run services (both listen on `$PORT`, default 8080). Frontend Firebase config is passed as `VITE_*` build args. Cloud Run deployment scripts come in Phase 10.
+
+## Invoice upload allowance
+
+Each Firebase UID starts with two lifetime uploads when quota enforcement goes live.
+Every accepted upload counts, including duplicate files and invoices that subsequently fail processing.
+Rejected files and failed storage writes do not count. Deletion does not restore usage.
+Reprocessing an existing record uses no upload allowance.
+
+Set both UPLOAD_ADMIN_UID and UPLOAD_ADMIN_EMAIL in the backend environment for the same
+verified Firebase user. Configure them separately in Cloud Run and restart or redeploy the backend.
+With either setting missing, nobody can raise limits. On the Upload invoice page, use Manage upload
+limits to look up an account by email and enter a higher total. This permission grants no additional
+access to company records. Changes are recorded under upload_quotas/{uid}/changes in Firestore.
+
+## Public beta controls
+
+Configure a Cloudflare Turnstile widget for the frontend hostname before deploying both services.
+Set TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY and TURNSTILE_HOSTNAME in the backend.
+Use the host alone (such as app.example.com), without scheme, port or path. Keep the secret in
+Secret Manager. The frontend gets only the site key from GET /otp/captcha. Without these settings
+Cloud Run refuses to issue signup and password-reset codes. Sign-in remains handled by Firebase.
+The challenge protects the app's OTP flow. Firebase account creation itself uses the Firebase SDK.
+
+For local testing on localhost or 127.0.0.1 set TURNSTILE_LOCAL_TEST=true in backend/.env
+and leave production keys empty. This uses Cloudflare's always-pass test credentials, requires
+internet access and is disabled on Cloud Run. Never use test credentials for a public deployment.
+
+- Each backend process limits bursts to 180 requests per client IP per minute, excluding health,
+  preflight and internal task requests. Verify that Uvicorn sees distinct client IPs through
+  the deployed proxy before launch. Only trust forwarded headers from known proxy addresses.
+- Firestore tracks 10 OTP requests per IP per hour across signup and password reset, and 10
+  supplier draft requests per user per hour. Existing per-email OTP restrictions still apply.
+  The hourly windows begin with the first request. For cleanup enable Firestore TTL on
+  usage_limits.expires_at. Enforcement handles expiry independently.
+- Each Firebase UID has five supplier email attempts per calendar day (midnight IST), shared
+  by purchase orders, invoice messages and rejection emails. SMTP failures count because
+  delivery can be uncertain. Previews and drafts do not spend the sending allowance.
+- Each invoice has two manual reprocessing attempts shared by all eligible users starting
+  at rollout. The initial upload and automatic task retries use separate counters.
+
+Before launch, test signup, resend and password reset on the configured hostname with a test
+account. Confirm that a cancelled or invalid challenge sends no code and that a valid code works.
+
+## Platform administration
+
+Open /platform as the verified account matching both UPLOAD_ADMIN_UID and UPLOAD_ADMIN_EMAIL.
+The server checks these credentials on every platform read and update. Company administrators
+retain their existing scope. This page provides aggregate metrics and the existing verified email
+directory without granting access to other companies' invoices.
+
+Daily limits apply across all companies and reset at midnight India time. The defaults are
+100 uploads, 50 completed registrations, 50 manual retries, 50 supplier mail attempts and
+100 model generations. Personal quotas and the two manual retries per invoice still apply.
+Pausing registration blocks the normal signup page before account creation, signup OTP delivery
+and account activation. It cannot disable the separate Firebase Authentication API.
+Mail attempts include failures. The sent metric counts SMTP acceptance, not delivery.
+Pausing affects new operations only. Work already admitted can finish.
+
+Edit daily limits and select Save limits. Pause and Resume are separate immediate actions
+after confirmation. Reload if a concurrent admin change invalidates your revision.
+Controls live in platform/controls, with history in its changes subcollection.
+Daily aggregate usage lives in platform_days/YYYY-MM-DD. Metrics start at rollout.
+The number of companies counts unique company IDs of verified email accounts, using the
+Firebase UID for legacy standalone accounts. The Docling rate counts successful local checks,
+not verified extraction accuracy. Fallback rate counts local runs that also attempted AI.
+
+The AI switch covers extraction, correction attempts, PO lookup including follow-up tool
+rounds, explanations and supplier email drafting. Requests are charged before generation.
+The model SDK is configured for a single attempt per generation. Failed requests still consume
+a slot. If AI is paused or exhausted, local reading continues. Unresolved extraction and
+PO lookup require review. Explanations use templates.
+
+The INR 20 daily threshold stops new requests after reported token costs reach the setting.
+Set GEMINI_INPUT_USD_PER_MTOK, GEMINI_OUTPUT_USD_PER_MTOK and USD_TO_INR for the deployed model.
+Estimates include reported thinking tokens. They exclude infrastructure and unreported costs.
+In-flight generations can overshoot. Use provider billing controls separately.
+
+## Privacy and account requests
+
+The public beta policies are available at /privacy and /terms. New users acknowledge beta-v1
+when verifying their signup, including invitation and resumed verification flows. The server
+stores the version and timestamp in policy_acceptances by Firebase UID. When revising the text,
+update both the frontend and backend version and release both together.
+
+The signed-in beta notice is hidden for accounts that accepted the current policy version.
+The settings page for requesting deletion has been removed. The backend endpoints and
+platform review queue remain available for existing requests. Closing a review does not
+delete records. Verify ownership and retention requirements before taking manual action.

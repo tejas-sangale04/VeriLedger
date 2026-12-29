@@ -1,8 +1,4 @@
-"""Extraction Agent: Gemini (via Google ADK) reads an invoice PDF or image into LlmInvoice.
-
-The agent only reads. It never calculates or decides anything: code converts and checks its
-output (app/pipeline/validate.py), and invalid output is never used.
-"""
+"""Invoice extraction interface, provider selection and Gemini fallback."""
 
 import asyncio
 import time
@@ -17,9 +13,11 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
+from app.agents.metered import metered
 from app.agents.runtime import APP_NAME, parse_json
 from app.agents.schemas import LlmInvoice
 from app.core.config import get_settings
+from app.models.invoice import ExtractionAttempt
 
 INSTRUCTION = """
 You read supplier invoices for an Indian accounts-payable team. You will receive one invoice
@@ -55,6 +53,7 @@ class ExtractionCall:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: int = 0
+    local_attempt: ExtractionAttempt | None = None
 
 
 class Extractor(Protocol):
@@ -71,7 +70,7 @@ def parse_output(text: str) -> tuple[LlmInvoice | None, str | None]:
 def build_agent(model: str | BaseLlm) -> LlmAgent:
     return LlmAgent(
         name="extraction_agent",
-        model=model,
+        model=metered(model),
         instruction=INSTRUCTION,
         output_schema=LlmInvoice,
         generate_content_config=types.GenerateContentConfig(temperature=0),
@@ -133,4 +132,10 @@ def get_extractor() -> Extractor | None:
     s = get_settings()
     if s.extractor == "disabled":
         return None
-    return GeminiExtractor(s.gemini_model, s.gemini_timeout_seconds)
+    gemini = GeminiExtractor(s.gemini_model, s.gemini_timeout_seconds)
+    if s.extractor == "gemini":
+        return gemini
+
+    from app.agents.local.hybrid import HybridExtractor
+
+    return HybridExtractor(gemini)

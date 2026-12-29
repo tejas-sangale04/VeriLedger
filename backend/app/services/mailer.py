@@ -1,7 +1,6 @@
 """Sending email to suppliers.
 
-The app only ever emails the supplier on file for an invoice,
-with a subject and body a manager has read.
+Recipients come from the saved supplier for invoices and purchase orders.
 The recipient is never taken from a request.
 """
 
@@ -26,7 +25,9 @@ class MailerError(Exception):
 class Mailer(Protocol):
     sender: str
 
-    def send(self, to: str, subject: str, body: str) -> None: ...
+    def send(
+        self, to: str, subject: str, body: str, *, pdf: tuple[str, bytes] | None = None
+    ) -> None: ...
 
 
 class SmtpMailer:
@@ -38,7 +39,9 @@ class SmtpMailer:
         self.sender = s.email_from
         self.reply_to = s.email_reply_to
 
-    def build(self, to: str, subject: str, body: str) -> EmailMessage:
+    def build(
+        self, to: str, subject: str, body: str, *, pdf: tuple[str, bytes] | None = None
+    ) -> EmailMessage:
         message = EmailMessage()
 
         message["From"] = self.sender
@@ -50,6 +53,13 @@ class SmtpMailer:
 
         # Plain-text fallback
         message.set_content(body)
+
+        if pdf is not None:
+            filename, content = pdf
+            message.add_attachment(
+                content, maintype="application", subtype="pdf", filename=filename
+            )
+            return message
 
         # Generate branded HTML email
         html_body = render_supplier_email(
@@ -65,8 +75,10 @@ class SmtpMailer:
 
         return message
 
-    def send(self, to: str, subject: str, body: str) -> None:
-        message = self.build(to, subject, body)
+    def send(
+        self, to: str, subject: str, body: str, *, pdf: tuple[str, bytes] | None = None
+    ) -> None:
+        message = self.build(to, subject, body, pdf=pdf)
 
         try:
             if self.starttls:

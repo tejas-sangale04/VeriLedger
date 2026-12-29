@@ -3,6 +3,7 @@ setup from pipeline_env.py: the factory invoice SD-1042 bills Rs 4,050.00 agains
 
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from app.models.invoice import InvoiceStatus as S
 from app.pipeline import lookup, runner
 from app.pipeline.post import post_invoice
 from app.services.firestore import get_db
+from app.services.tenancy import CompanyDB
 from tests.factories import invoice_json
 from tests.pipeline_env import (
     ADMIN,
@@ -97,7 +99,7 @@ def test_posting_again_changes_nothing(api, monkeypatch, po1) -> None:
     deliver(api, po1)
     use(monkeypatch, invoice_json())
     inv = upload(api)
-    assert post_invoice(get_db(), inv["invoice_id"], "agent") == S.posted
+    assert post_invoice(CompanyDB(get_db(), "u-staff"), inv["invoice_id"], "agent") == S.posted
     assert len(ledger(api)) == 1
     assert [line["qty_billed"] for line in po(api)["items"]] == ["50", "2.5"]
     assert actions(api, inv["invoice_id"]).count("posted") == 1
@@ -117,19 +119,14 @@ def _two_auto_approved_copies(api, monkeypatch, po1) -> tuple[str, str]:
 
 
 def _post_together(*invoice_ids: str) -> list[S]:
-    results: dict[int, S] = {}
     start = threading.Barrier(len(invoice_ids))
 
-    def go(i: int, invoice_id: str) -> None:
-        start.wait()
-        results[i] = post_invoice(get_db(), invoice_id, "agent")
+    def go(invoice_id: str) -> S:
+        start.wait(timeout=15)
+        return post_invoice(CompanyDB(get_db(), "u-staff"), invoice_id, "agent")
 
-    threads = [threading.Thread(target=go, args=p) for p in enumerate(invoice_ids)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    return [results[i] for i in range(len(invoice_ids))]
+    with ThreadPoolExecutor(max_workers=len(invoice_ids)) as pool:
+        return list(pool.map(go, invoice_ids))
 
 
 def test_two_copies_posted_at_once_make_one_ledger_entry(api, monkeypatch, po1) -> None:

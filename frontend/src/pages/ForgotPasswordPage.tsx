@@ -1,10 +1,10 @@
+import { Spinner } from '@/components/Loading'
 import {
   ArrowLeft,
   Mail,
   ShieldCheck,
   Eye,
   EyeOff,
-  Loader2,
   CheckCircle2,
   X,
 } from 'lucide-react'
@@ -358,7 +358,7 @@ export function ForgotPasswordPage() {
                 className="w-full"
               >
                 {loading && (
-                  <Loader2 className="animate-spin" />
+                  <Spinner />
                 )}
 
                 {loading
@@ -490,7 +490,7 @@ export function ForgotPasswordPage() {
                 }
                 className="w-full"
               >
-                {loading ? 'Please wait…' : 'Continue'}
+                {loading ? <><Spinner /> Please wait…</> : 'Continue'}
               </Button>
 
               {/* Resend OTP */}
@@ -504,7 +504,7 @@ export function ForgotPasswordPage() {
                   className="font-medium text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {loading
-                    ? 'Sending…'
+                    ? <span className="inline-flex items-center gap-2"><Spinner /> Sending…</span>
                     : countdown > 0
                       ? `Resend in ${countdown}s`
                       : 'Resend code'}
@@ -724,7 +724,7 @@ export function ForgotPasswordPage() {
             className="mt-2 w-full"
           >
             {loading && (
-              <Loader2 className="animate-spin" />
+              <Spinner />
             )}
 
             {loading

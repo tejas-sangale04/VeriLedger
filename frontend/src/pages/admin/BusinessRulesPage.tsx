@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/Loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -70,7 +71,7 @@ function RulesForm({ initial }: { initial: BusinessRules }) {
           </CardContent>
           <CardFooter className="justify-end border-t pt-6">
             <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? 'Saving…' : 'Save rules'}
+              {save.isPending ? <><Spinner /> Saving…</> : 'Save rules'}
             </Button>
           </CardFooter>
         </Card>

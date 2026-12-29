@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Copy, RotateCcw, Send, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -12,9 +12,10 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/auth/AuthProvider'
+import { ExtractionReport } from './ExtractionReport'
 import { ExtractedCard } from '@/pages/invoices/ExtractedCard'
 import { MatchCard } from '@/pages/invoices/MatchCard'
-import { deleteInvoice, emailSupplier, getAuditLog, getInvoice, getInvoiceFileUrl, reprocessInvoice } from '@/lib/api'
+import { deleteInvoice, emailSupplier, getAuditLog, getInvoice, getInvoiceFile, reprocessInvoice } from '@/lib/api'
 import { FEATURES } from '@/lib/features'
 import { emailReady, initialEmail, useEmailTarget } from '@/lib/supplierEmail'
 import { formatDate } from '@/lib/format'
@@ -82,8 +83,15 @@ export function InvoiceDetailPage() {
     enabled: live,
     refetchInterval: (q) => (q.state.data && PROCESSING.includes(q.state.data.status) ? 2000 : false),
   })
-  // Signed links last 15 minutes; fetch a fresh one well before that.
-  const file = useQuery({ queryKey: ['invoice-file', invoiceId], queryFn: () => getInvoiceFileUrl(invoiceId), enabled: live, staleTime: 10 * 60_000, refetchInterval: 10 * 60_000 })
+  const file = useQuery({ queryKey: ['invoice-file', invoiceId], queryFn: () => getInvoiceFile(invoiceId), enabled: live, gcTime: 0 })
+  const [preview, setPreview] = useState<{ blob: Blob; url: string }>()
+  useEffect(() => {
+    const blob = file.data
+    if (!blob) return setPreview(undefined)
+    const url = URL.createObjectURL(blob)
+    setPreview({ blob, url })
+    return () => URL.revokeObjectURL(url)
+  }, [file.data])
   const audit = useQuery({ queryKey: ['audit', invoiceId, invoice.data?.updated_at], queryFn: () => getAuditLog(invoiceId), enabled: live && !!invoice.data })
   const remove = useMutation({
     mutationFn: () => deleteInvoice(invoiceId),
@@ -124,8 +132,8 @@ export function InvoiceDetailPage() {
           <div className="flex items-center gap-2">
             <StatusBadge status={inv.status} />
             {hasRole(role, 'staff') && REPROCESSABLE.includes(inv.status) && (
-              <Button size="sm" variant="outline" disabled={reprocess.isPending} onClick={() => reprocess.mutate()}>
-                <RotateCcw /> Reprocess
+              <Button size="sm" variant="outline" disabled={reprocess.isPending || (inv.manual_reprocess_count ?? 0) >= 2} onClick={() => reprocess.mutate()}>
+                <RotateCcw /> Reprocess ({2 - (inv.manual_reprocess_count ?? 0)} left)
               </Button>
             )}
             {hasRole(role, 'manager') && DELETABLE.includes(inv.status) && (
@@ -166,11 +174,11 @@ export function InvoiceDetailPage() {
       )}
       <div className="grid grid-cols-2 items-start gap-6">
         <Card className="min-h-[32rem] overflow-hidden py-0">
-          {file.data ? (
-            file.data.content_type.startsWith('image/') ? (
-              <img src={file.data.url} alt={`Invoice ${inv.file_name}`} className="w-full object-contain" />
+          {preview && preview.blob === file.data ? (
+            preview.blob.type.startsWith('image/') ? (
+              <img src={preview.url} alt={`Invoice ${inv.file_name}`} className="w-full object-contain" />
             ) : (
-              <iframe title="Invoice file" src={file.data.url} className="h-full min-h-[32rem] w-full" />
+              <iframe title="Invoice file" src={preview.url} className="h-full min-h-[32rem] w-full" />
             )
           ) : file.isError ? (
             <CardContent className="py-6">
@@ -182,6 +190,7 @@ export function InvoiceDetailPage() {
         </Card>
 
         <div className="grid content-start gap-6">
+          <ExtractionReport attempts={inv.extraction_report} />
           <ExtractedCard inv={inv} />
 
           <MatchCard inv={inv} />

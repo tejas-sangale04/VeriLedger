@@ -2,3 +2,14 @@ node_modules
 dist
 .env
 .env.local
+
+.env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*-key.json
+**/service-account*.json
+credentials/
+.data/
+*-debug.log
+collected-tests.txt

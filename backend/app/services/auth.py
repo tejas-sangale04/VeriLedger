@@ -5,6 +5,7 @@ from fastapi import Depends, Header, HTTPException
 
 from app.models.user import CurrentUser, Role
 from app.services import firebase
+from app.services.tenancy import company_id
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,13 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Curren
         role = Role(decoded.get("role"))
     except ValueError:
         role = None  # signed in, but no role assigned yet
-    return CurrentUser(uid=decoded["uid"], email=decoded.get("email"), role=role)
+    return CurrentUser(
+        email_verified=decoded.get("email_verified") is True,
+        company_id=company_id(decoded["uid"], decoded),
+        uid=decoded["uid"],
+        email=decoded.get("email"),
+        role=role,
+    )
 
 
 def require_role(minimum: Role) -> Callable[..., CurrentUser]:

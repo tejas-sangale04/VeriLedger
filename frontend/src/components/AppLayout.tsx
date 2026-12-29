@@ -1,9 +1,12 @@
-import { LogOut, Menu, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { apiFetch } from '@/lib/api'
+import { LogOut, Menu, ShieldCheck, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/AuthProvider'
 import { BrandMark } from '@/components/BrandMark'
+import { BetaNotice, policyVersion } from '@/pages/Policies'
 import { NAV } from '@/components/nav'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +15,12 @@ import { cn } from '@/lib/utils'
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { role } = useAuth()
+  const quota = useQuery({
+    queryKey: ['me', 'upload-quota'],
+    queryFn: () => apiFetch<{ can_manage: boolean }>('/me/upload-quota'),
+    staleTime: 60000,
+    retry: false,
+  })
   return (
     <nav className="flex flex-col gap-5 p-3" aria-label="Main">
       {NAV.map(({ section, items }) => {
@@ -39,12 +48,25 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         )
       })}
+      {quota.data?.can_manage && (
+        <NavLink to="/platform" onClick={onNavigate}
+          className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-brand hover:bg-accent">
+          <ShieldCheck className="size-4" /> Platform administration
+        </NavLink>
+      )}
     </nav>
   )
 }
 
 export function AppLayout() {
   const { user, role, signOut } = useAuth()
+  const acceptance = useQuery({
+    queryKey: ['me', 'policy-acceptance', user?.uid],
+    queryFn: () => apiFetch<{ version: string | null }>('/me/policy-acceptance'),
+    enabled: !!user && !!role,
+    staleTime: Infinity,
+    retry: false,
+  })
   const [menuOpen, setMenuOpen] = useState(false)
   const navigate = useNavigate()
 
@@ -89,6 +111,7 @@ export function AppLayout() {
         )}
         <main className="min-w-0 flex-1 p-4 sm:p-6">
           <div className="mx-auto max-w-6xl">
+            {acceptance.data && acceptance.data.version !== policyVersion && <BetaNotice />}
             <Outlet />
           </div>
         </main>

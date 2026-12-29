@@ -1,3 +1,4 @@
+import { LoadingScreen } from '@/components/Loading'
 import type { ReactNode } from 'react'
 
 import {
@@ -27,7 +28,7 @@ export function RequireAuth({
   const location = useLocation()
 
   if (loading) {
-    return <div>Loading authentication...</div>
+    return <LoadingScreen />
   }
 
   // User must be authenticated

@@ -52,6 +52,12 @@ export function LandingPage() {
         </section>
         <Preview/>
       </main>
+      <footer className="mx-auto flex w-[89%] max-w-[1380px] flex-wrap gap-4 border-t py-5 text-sm">
+        <strong>Public beta</strong>
+        <span>Try VeriLedger with sample invoices.</span>
+        <Link className="underline" to="/privacy">Privacy policy</Link>
+        <Link className="underline" to="/terms">Terms of use</Link>
+      </footer>
     </div>
   )
 }

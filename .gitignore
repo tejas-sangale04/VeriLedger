@@ -22,3 +22,9 @@ dist/
 
 # Local invoice files (dev storage)
 .data/
+
+# Local invoice experiments and generated diagnostics
+/backend/samples/*
+!/backend/samples/sample-invoice.pdf
+/backend/collected-tests.txt
+/black-formatting-backup.patch

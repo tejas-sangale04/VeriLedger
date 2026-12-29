@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/Loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
@@ -61,7 +62,7 @@ function AddSupplierForm({ onDone }: { onDone: () => void }) {
           )}
           <div className="flex gap-2 sm:col-span-3">
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Saving…' : 'Add supplier'}
+              {mutation.isPending ? <><Spinner /> Saving…</> : 'Add supplier'}
             </Button>
             <Button type="button" variant="ghost" onClick={onDone}>
               Cancel
@@ -116,7 +117,7 @@ function EditSupplierForm({ supplier, onDone }: { supplier: Supplier; onDone: ()
           )}
           <div className="flex gap-2 sm:col-span-2">
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Saving…' : 'Save changes'}
+              {mutation.isPending ? <><Spinner /> Saving…</> : 'Save changes'}
             </Button>
             <Button type="button" variant="ghost" onClick={onDone}>
               Cancel

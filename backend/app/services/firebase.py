@@ -17,12 +17,13 @@ def init_firebase() -> firebase_admin.App:
 
 def verify_id_token(token: str) -> dict:
     init_firebase()
-    return auth.verify_id_token(token)
+    return auth.verify_id_token(token, check_revoked=True)
 
 
 def set_role_claim(uid: str, role: str) -> None:
     init_firebase()
-    auth.set_custom_user_claims(uid, {"role": role})
+    auth.set_custom_user_claims(uid, {**(auth.get_user(uid).custom_claims or {}), "role": role})
+    auth.revoke_refresh_tokens(uid)
 
 
 def get_user(uid: str) -> auth.UserRecord:

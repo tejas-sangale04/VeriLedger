@@ -17,6 +17,7 @@ from google.cloud import firestore
 from app.models.invoice import Extracted
 from app.models.invoice import InvoiceStatus as S
 from app.services.master_data import normalize_name
+from app.services.tenancy import CompanyDB
 
 NOT_ORIGINALS = {S.blocked_duplicate.value, S.rejected.value}
 POSSIBLE_DUPLICATE_DAYS = 7
@@ -37,7 +38,7 @@ def _sort_key(doc: dict) -> tuple[datetime, int]:
     return doc["created_at"], _id_number(doc["invoice_id"])
 
 
-def _earlier_live(db: firestore.Client, me: dict, field: str, value: str) -> dict | None:
+def _earlier_live(db: CompanyDB, me: dict, field: str, value: str) -> dict | None:
     """The earliest live invoice, uploaded before `me`, whose `field` equals `value`."""
     docs = (
         db.collection("invoices")
@@ -55,16 +56,16 @@ def _earlier_live(db: firestore.Client, me: dict, field: str, value: str) -> dic
     return min(earlier, key=_sort_key) if earlier else None
 
 
-def duplicate_file(db: firestore.Client, me: dict) -> dict | None:
+def duplicate_file(db: CompanyDB, me: dict) -> dict | None:
     return _earlier_live(db, me, "file_hash", me["file_hash"])
 
 
-def duplicate_number(db: firestore.Client, me: dict, duplicate_key: str) -> dict | None:
+def duplicate_number(db: CompanyDB, me: dict, duplicate_key: str) -> dict | None:
     return _earlier_live(db, me, "duplicate_key", duplicate_key)
 
 
 def possible_duplicate(
-    db: firestore.Client, me: dict, supplier_key: str, total_paise: int, invoice_date: date
+    db: CompanyDB, me: dict, supplier_key: str, total_paise: int, invoice_date: date
 ) -> dict | None:
     """Another live invoice from the same supplier for the same total, dated within 7 days."""
     docs = (
@@ -97,7 +98,7 @@ class SupplierMatch:
         return self.supplier["supplier_id"] if self.supplier else None
 
 
-def resolve_supplier(db: firestore.Client, extracted: Extracted) -> SupplierMatch:
+def resolve_supplier(db: CompanyDB, extracted: Extracted) -> SupplierMatch:
     """Find the supplier by GSTIN first, then by name ('Sharma Dairy Pvt. Ltd.' matches
     'Sharma Dairy'). A name match with a different GSTIN on file is not trusted."""
     suppliers = db.collection("suppliers")
@@ -146,7 +147,7 @@ def supplier_key(match: SupplierMatch, extracted: Extracted) -> str:
 COMMITTED = {S.auto_approved.value, S.pending_approval.value, S.approved.value}
 
 
-def committed_quantities(db: firestore.Client, me: dict, po_number: str) -> dict[str, Decimal]:
+def committed_quantities(db: CompanyDB, me: dict, po_number: str) -> dict[str, Decimal]:
     """Per PO line, the quantity other unposted invoices already bill against `po_number`."""
     docs = (
         db.collection("invoices")
@@ -164,7 +165,7 @@ def committed_quantities(db: firestore.Client, me: dict, po_number: str) -> dict
     return totals
 
 
-def get_po_by_ref(db: firestore.Client, printed: str) -> dict | None:
+def get_po_by_ref(db: CompanyDB, printed: str) -> dict | None:
     """The PO whose reference (typed when it was created) is the number printed on an invoice."""
     key = re.sub(r"[^A-Z0-9]", "", printed.upper())
     if not key:
@@ -178,6 +179,6 @@ def get_po_by_ref(db: firestore.Client, printed: str) -> dict | None:
     return docs[0].to_dict() if docs else None
 
 
-def get_po(db: firestore.Client, po_number: str) -> dict | None:
+def get_po(db: CompanyDB, po_number: str) -> dict | None:
     snap = db.collection("purchase_orders").document(po_number).get()
     return snap.to_dict() if snap.exists else None

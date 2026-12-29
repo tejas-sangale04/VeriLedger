@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react'
+import { Spinner } from '@/components/Loading'
 
 import { Badge } from '@/components/ui/badge'
 import type { Decision, InvoiceStatus, POStatus } from '@/lib/types'
@@ -32,7 +32,7 @@ const TONES: Record<string, Tone> = {
 export function StatusBadge({ status }: { status: InvoiceStatus | Decision | POStatus }) {
   return (
     <Badge variant={TONES[status] ?? 'secondary'}>
-      {WORKING.includes(status) && <Loader2 className="size-3 animate-spin" />}
+      {WORKING.includes(status) && <Spinner className="size-3" />}
       {status.replace(/_/g, ' ')}
     </Badge>
   )

@@ -15,6 +15,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agents.metered import metered
 from app.agents.runtime import parse_json, run_agent
 from app.core.config import get_settings
 
@@ -67,7 +68,7 @@ class GeminiExplainer:
     def __init__(self, model: str | BaseLlm, timeout_seconds: float) -> None:
         self.agent = LlmAgent(
             name="explanation_agent",
-            model=model,
+            model=metered(model),
             instruction=INSTRUCTION,
             output_schema=LlmExplanation,
             generate_content_config=types.GenerateContentConfig(temperature=0),

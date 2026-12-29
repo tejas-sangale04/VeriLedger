@@ -1,4 +1,5 @@
-import { Check, Loader2 } from 'lucide-react'
+import { Spinner } from '@/components/Loading'
+import { Check } from 'lucide-react'
 
 import type { InvoiceStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -43,7 +44,7 @@ export function AnalysisProgress({ status }: { status: InvoiceStatus }) {
                     !done && !current && 'text-muted-foreground',
                   )}
                 >
-                  {done ? <Check className="size-3.5" /> : current ? <Loader2 className="size-3.5 animate-spin" /> : i + 1}
+                  {done ? <Check className="size-3.5" /> : current ? <Spinner className="size-3.5" /> : i + 1}
                 </span>
                 <span className={cn('hidden h-px flex-1 sm:block', done ? 'bg-brand' : 'bg-border', i === STEPS.length - 1 && 'sm:invisible')} />
               </div>

@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/Loading'
 import { useMutation } from '@tanstack/react-query'
 import { Mail, Sparkles } from 'lucide-react'
 import { useState } from 'react'
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { draftSupplierEmail } from '@/lib/api'
+import { useCompany } from '@/lib/company'
 import { splitDraft } from '@/lib/email'
 import { type EmailDraft, emailReady, useEmailTarget } from '@/lib/supplierEmail'
 import type { Invoice } from '@/lib/types'
@@ -24,6 +26,7 @@ interface Props {
 
 export function SupplierEmailEditor({ inv, value, onChange, toggle = true, verb = 'this rejection', rejected = false }: Props) {
   const target = useEmailTarget(inv)
+  const company = useCompany().data
   // The manager reads the agent's email before it goes, so it starts open.
   const [expanded, setExpanded] = useState(true)
   const write = useMutation({
@@ -75,6 +78,7 @@ export function SupplierEmailEditor({ inv, value, onChange, toggle = true, verb 
       {open && (
         <p className="text-xs text-muted-foreground">
           To {target.supplier.email}
+          {company && <> · signed by {company.name}</>}
           {target.sender && <> · from {target.sender}</>}
           {value.subject && !showFields && <> · “{value.subject}”</>}.{' '}
           {emailReady(value) && (
@@ -86,7 +90,7 @@ export function SupplierEmailEditor({ inv, value, onChange, toggle = true, verb 
       )}
       {open && (
         <Button type="button" variant="outline" size="sm" className="w-fit" disabled={write.isPending} onClick={() => write.mutate()}>
-          <Sparkles /> {write.isPending ? 'Writing…' : emailReady(value) ? 'Write it again' : 'Write it for me'}
+          {write.isPending ? <Spinner /> : <Sparkles />} {write.isPending ? 'Writing…' : emailReady(value) ? 'Write it again' : 'Write it for me'}
         </Button>
       )}
       {open && showFields && (

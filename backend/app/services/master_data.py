@@ -23,6 +23,8 @@ from app.models.master_data import (
 from app.pipeline.money import line_amounts
 from app.services.counters import next_id
 from app.services.pagination import paginate
+from app.services.products import order_lines
+from app.services.tenancy import CompanyDB
 
 _LEGAL_SUFFIXES = {"pvt", "private", "ltd", "limited", "llp", "inc", "co", "company", "corp"}
 
@@ -42,7 +44,7 @@ def _now() -> datetime:
 # ---------------------------------------------------------------- suppliers
 
 
-def create_supplier(db: firestore.Client, data: SupplierCreate) -> Supplier:
+def create_supplier(db: CompanyDB, data: SupplierCreate) -> Supplier:
     normalized = normalize_name(data.name)
     if not normalized:
         raise HTTPException(status_code=422, detail="Supplier name needs letters or digits")
@@ -69,7 +71,7 @@ def create_supplier(db: firestore.Client, data: SupplierCreate) -> Supplier:
     return run(db.transaction())
 
 
-def update_supplier(db: firestore.Client, supplier_id: str, data: SupplierUpdate) -> Supplier:
+def update_supplier(db: CompanyDB, supplier_id: str, data: SupplierUpdate) -> Supplier:
     ref = db.collection("suppliers").document(supplier_id)
     if not ref.get().exists:
         raise HTTPException(status_code=404, detail=f"{supplier_id} not found")
@@ -77,13 +79,13 @@ def update_supplier(db: firestore.Client, supplier_id: str, data: SupplierUpdate
     return Supplier(**ref.get().to_dict())
 
 
-def list_suppliers(db: firestore.Client, limit: int, cursor: str | None) -> Page[Supplier]:
+def list_suppliers(db: CompanyDB, limit: int, cursor: str | None) -> Page[Supplier]:
     col = db.collection("suppliers")
     docs, next_cursor = paginate(col, col, limit, cursor)
     return Page(items=[Supplier(**d.to_dict()) for d in docs], next_cursor=next_cursor)
 
 
-def get_supplier(db: firestore.Client, supplier_id: str) -> Supplier | None:
+def get_supplier(db: CompanyDB, supplier_id: str) -> Supplier | None:
     snap = db.collection("suppliers").document(supplier_id).get()
     return Supplier(**snap.to_dict()) if snap.exists else None
 
@@ -100,7 +102,7 @@ def po_ref_key(ref: str) -> str:
 _APP_PO_NUMBER = re.compile(r"^(?:PO|P\.?O\.?)?[\s.\-:#]*(?:NO\.?)?[\s.\-:#]*\d+$", re.IGNORECASE)
 
 
-def _checked_po_ref(tx: firestore.Transaction, db: firestore.Client, ref: str | None, own: str):
+def _checked_po_ref(tx: firestore.Transaction, db: CompanyDB, ref: str | None, own: str):
     """(ref, key) for a PO reference typed by a person, or (None, None). Refuses one that looks
     like an app-assigned number (PO-5) and one another PO already uses."""
     if not ref:
@@ -160,7 +162,7 @@ def _po_from_doc(doc: dict) -> PurchaseOrder:
 
 
 def create_purchase_order(
-    db: firestore.Client, data: PurchaseOrderCreate, created_by: str
+    db: CompanyDB, data: PurchaseOrderCreate, created_by: str
 ) -> PurchaseOrder:
     supplier = get_supplier(db, data.supplier_id)
     if supplier is None:
@@ -169,6 +171,7 @@ def create_purchase_order(
     @firestore.transactional
     def run(tx: firestore.Transaction) -> dict:
         po_ref, key = _checked_po_ref(tx, db, data.po_ref, own="")
+        items = order_lines(db, tx, created_by, data.items)
         po_number = next_id(tx, db, "purchase_orders", "PO")
         doc = {
             "po_number": po_number,
@@ -177,17 +180,7 @@ def create_purchase_order(
             "supplier_id": supplier.supplier_id,
             "supplier_name": supplier.name,
             "status": POStatus.open.value,
-            "items": [
-                {
-                    "line_id": str(i),
-                    "name": item.name,
-                    "qty": str(item.qty),
-                    "unit": item.unit,
-                    "unit_price_paise": item.unit_price_paise,
-                    "tax_rate": str(item.tax_rate),
-                }
-                for i, item in enumerate(data.items, start=1)
-            ],
+            "items": items,
             "received": {},
             "created_by": created_by,
             "created_at": _now(),
@@ -199,7 +192,7 @@ def create_purchase_order(
 
 
 def update_purchase_order(
-    db: firestore.Client, po_number: str, data: PurchaseOrderUpdate, user: str
+    db: CompanyDB, po_number: str, data: PurchaseOrderUpdate, user: str
 ) -> PurchaseOrder:
     """Replace a PO's lines. Allowed only while nothing has been billed against it, because a
     posted invoice has already used the old quantities and prices. Deliveries already recorded
@@ -229,17 +222,7 @@ def update_purchase_order(
                     detail=f"Line {line_id} has {qty} received, so it can't be removed or "
                     "reduced below that.",
                 )
-        items = [
-            {
-                "line_id": str(i),
-                "name": item.name,
-                "qty": str(item.qty),
-                "unit": item.unit,
-                "unit_price_paise": item.unit_price_paise,
-                "tax_rate": str(item.tax_rate),
-            }
-            for i, item in enumerate(data.items, start=1)
-        ]
+        items = order_lines(db, tx, user, data.items, doc)
         po_ref, key = _checked_po_ref(tx, db, data.po_ref, own=po_number)
         changes = {
             "items": items,
@@ -256,7 +239,7 @@ def update_purchase_order(
 
 
 def list_purchase_orders(
-    db: firestore.Client, limit: int, cursor: str | None, status: POStatus | None = None
+    db: CompanyDB, limit: int, cursor: str | None, status: POStatus | None = None
 ) -> Page[PurchaseOrder]:
     col = db.collection("purchase_orders")
     query = col.where(filter=firestore.FieldFilter("status", "==", status.value)) if status else col
@@ -264,7 +247,7 @@ def list_purchase_orders(
     return Page(items=[_po_from_doc(d.to_dict()) for d in docs], next_cursor=next_cursor)
 
 
-def get_purchase_order(db: firestore.Client, po_number: str) -> PurchaseOrder | None:
+def get_purchase_order(db: CompanyDB, po_number: str) -> PurchaseOrder | None:
     snap = db.collection("purchase_orders").document(po_number).get()
     return _po_from_doc(snap.to_dict()) if snap.exists else None
 
@@ -272,9 +255,7 @@ def get_purchase_order(db: firestore.Client, po_number: str) -> PurchaseOrder | 
 # ----------------------------------------------------------- goods receipts
 
 
-def create_goods_receipt(
-    db: firestore.Client, data: GoodsReceiptCreate, received_by: str
-) -> GoodsReceipt:
+def create_goods_receipt(db: CompanyDB, data: GoodsReceiptCreate, received_by: str) -> GoodsReceipt:
     """Record a delivery. The PO's running received totals are updated in the same transaction,
     so two deliveries recorded at once can never push a line past its ordered quantity."""
     po_ref = db.collection("purchase_orders").document(data.po_number)
@@ -335,7 +316,7 @@ def create_goods_receipt(
 
 
 def list_goods_receipts(
-    db: firestore.Client, limit: int, cursor: str | None, po_number: str | None = None
+    db: CompanyDB, limit: int, cursor: str | None, po_number: str | None = None
 ) -> Page[GoodsReceipt]:
     col = db.collection("goods_receipts")
     query = (

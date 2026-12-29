@@ -36,7 +36,7 @@ export class ApiError extends Error {
 }
 
 /** Fetch from the backend with the current user's Firebase ID token attached. */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await auth.currentUser?.getIdToken()
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -47,6 +47,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     const body = await res.json().catch(() => null)
     throw new ApiError(res.status, body?.error?.code ?? 'error', body?.error?.message ?? res.statusText)
   }
+  return res
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await request(path, init)
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
@@ -72,7 +77,28 @@ export const updateSupplier = (id: string, body: { email: string; gstin: string 
 export const listPurchaseOrders = (params: { status?: POStatus; cursor?: string | null; limit?: number } = {}) =>
   apiFetch<Page<PurchaseOrder>>(`/purchase-orders${qs({ limit: params.limit ?? 50, ...params })}`)
 export const getPurchaseOrder = (po: string) => apiFetch<PurchaseOrder>(`/purchase-orders/${encodeURIComponent(po)}`)
+interface OrderEmail {
+  to: string
+  subject: string
+  body: string
+  version: string
+  enabled: boolean
+}
+
+export const getOrderPdf = async (po: string) =>
+  (await request(`/purchase-orders/${encodeURIComponent(po)}/pdf`)).blob()
+
+export const previewOrderEmail = (po: string) =>
+  apiFetch<OrderEmail>(`/purchase-orders/${encodeURIComponent(po)}/email`)
+
+export const sendOrderEmail = (po: string, version: string) =>
+  apiFetch<void>(`/purchase-orders/${encodeURIComponent(po)}/email`, {
+    method: 'POST', body: JSON.stringify({ version }),
+  })
+
 export interface POItemInput {
+  product_code?: string
+  product_revision?: number
   name: string
   qty: string
   unit: string
@@ -125,8 +151,8 @@ export interface DashboardMetrics {
 export const listInvoices = (params: { status?: InvoiceStatus; cursor?: string | null } = {}) =>
   apiFetch<Page<Invoice>>(`/invoices${qs({ limit: 50, ...params })}`)
 export const getInvoice = (id: string) => apiFetch<Invoice>(`/invoices/${encodeURIComponent(id)}`)
-export const getInvoiceFileUrl = (id: string) =>
-  apiFetch<{ url: string; content_type: string; expires_in_seconds: number }>(`/invoices/${encodeURIComponent(id)}/file`)
+export const getInvoiceFile = async (id: string) =>
+  (await request(`/invoices/${encodeURIComponent(id)}/file`)).blob()
 export const uploadInvoice = (file: File) => {
   const body = new FormData()
   body.append('file', file)

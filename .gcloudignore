@@ -1,0 +1,17 @@
+.gcloudignore
+.git
+.github
+.gitignore
+#!include:.gitignore
+**/.env
+**/.env.*
+**/*.pem
+**/credentials/
+**/node_modules/
+**/.venv/
+**/.data/
+**/dist/
+**/__pycache__/
+**/*.patch
+**/*.log
+backend/samples/

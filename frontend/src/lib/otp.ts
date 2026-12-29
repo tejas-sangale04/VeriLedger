@@ -1,3 +1,5 @@
+import { humanCheck } from './captcha'
+
 const API_URL = (
   import.meta.env.VITE_API_URL ?? ''
 ).replace(/\/$/, '')
@@ -49,10 +51,11 @@ async function post<T>(
 }
 
 // Forgot password
-export function sendOTP(email: string) {
+export async function sendOTP(email: string) {
   return post<SendOTPResponse>('/otp/send', {
     email,
     purpose: 'forgot-password',
+    captcha_token: await humanCheck('forgot-password'),
   })
 }
 
@@ -83,15 +86,17 @@ export function resetPassword(
 }
 
 // Send signup OTP
-export function sendSignupOTP(
+export async function sendSignupOTP(
   email: string,
-  token: string
+  token: string,
+  verification?: string
 ) {
   return post<SendOTPResponse>(
     '/otp/send',
     {
       email,
       purpose: 'signup',
+      captcha_token: verification ?? await humanCheck('signup'),
     },
     token
   )
@@ -101,13 +106,19 @@ export function sendSignupOTP(
 export function verifySignupOTP(
   challengeId: string,
   otp: string,
-  token: string
+  token: string,
+  industry: string,
+  companyName: string,
+  invitationCode: string | undefined,
+  acceptedPolicy: string
 ) {
   return post<VerifySignupResponse>(
     '/otp/verify-signup',
     {
       challenge_id: challengeId,
       otp,
+      accepted_policy: acceptedPolicy,
+      ...(invitationCode ? { invitation_code: invitationCode.trim() } : { industry, company_name: companyName.trim() }),
     },
     token
   )

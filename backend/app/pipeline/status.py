@@ -11,6 +11,9 @@ from typing import Any
 from google.cloud import firestore
 
 from app.models.invoice import InvoiceStatus as S
+from app.services import platform_usage
+from app.services.firestore import run_transaction
+from app.services.tenancy import CompanyDB
 
 TRANSITIONS: dict[S, frozenset[S]] = {
     S.received: frozenset({S.extracting, S.blocked_duplicate, S.needs_review, S.failed}),
@@ -60,13 +63,13 @@ def can_transition(current: S, target: S) -> bool:
     return target in TRANSITIONS[current]
 
 
-def _audit_ref(db: firestore.Client) -> firestore.DocumentReference:
+def _audit_ref(db: CompanyDB) -> firestore.DocumentReference:
     return db.collection("audit_log").document()
 
 
 def write_audit(
     tx: firestore.Transaction,
-    db: firestore.Client,
+    db: CompanyDB,
     invoice_id: str,
     action: str,
     actor: str,
@@ -90,7 +93,7 @@ def write_audit(
 
 def apply_transition(
     tx: firestore.Transaction,
-    db: firestore.Client,
+    db: CompanyDB,
     ref: firestore.DocumentReference,
     current: S,
     target: S,
@@ -112,11 +115,12 @@ def apply_transition(
             f"status_times.{target.value}": now,
         },
     )
+    platform_usage.pipeline_metrics(tx, db, action, updates)
     write_audit(tx, db, ref.id, action, actor, current, target, details)
 
 
 def transition(
-    db: firestore.Client,
+    db: CompanyDB,
     invoice_id: str,
     target: S,
     *,
@@ -150,4 +154,4 @@ def transition(
         apply_transition(tx, db, ref, current, target, actor, action, details, updates)
         return current
 
-    return run(db.transaction())
+    return run_transaction(db, run)

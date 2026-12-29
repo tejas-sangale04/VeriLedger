@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/Loading'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -102,7 +103,7 @@ export function PurchaseOrdersPage() {
           {pos.hasNextPage && (
             <div className="flex justify-center p-2">
               <Button variant="outline" size="sm" onClick={() => pos.fetchNextPage()} disabled={pos.isFetchingNextPage}>
-                {pos.isFetchingNextPage ? 'Loading…' : 'Load more'}
+                {pos.isFetchingNextPage ? <><Spinner /> Loading…</> : 'Load more'}
               </Button>
             </div>
           )}

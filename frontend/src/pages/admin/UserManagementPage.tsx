@@ -1,3 +1,5 @@
+import { TeamInvitations } from './TeamInvitations'
+import { LoadingPanel } from '@/components/Loading'
 import { useState } from "react";
 import {
   useQuery,
@@ -108,7 +110,7 @@ export default function UserManagementPage() {
     roleMutation.isPending || statusMutation.isPending;
 
   if (isLoading) {
-    return <div className="p-6">Loading users...</div>;
+    return <LoadingPanel label="Loading users…" />;
   }
 
   if (error) {
@@ -130,6 +132,8 @@ export default function UserManagementPage() {
           Manage workspace access and user permissions.
         </p>
       </div>
+
+      <TeamInvitations />
 
       {/* Statistics */}
 

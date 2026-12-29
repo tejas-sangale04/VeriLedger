@@ -3,13 +3,12 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from google.cloud import firestore
-
 from app.core.config import get_settings
 from app.models.dashboard import DailyCount, DashboardMetrics
 from app.models.invoice import Decision
 from app.models.invoice import InvoiceStatus as S
 from app.pipeline.decide import STATUS_FOR
+from app.services.tenancy import CompanyDB
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DAYS = 14
@@ -42,7 +41,7 @@ def ai_cost_paise(input_tokens: int, output_tokens: int) -> float:
     return usd * s.usd_to_inr * 100
 
 
-def metrics(db: firestore.Client, now: datetime | None = None) -> DashboardMetrics:
+def metrics(db: CompanyDB, now: datetime | None = None) -> DashboardMetrics:
     s = get_settings()
     docs = [
         d.to_dict() for d in db.collection("invoices").select(FIELDS).limit(MAX_INVOICES).stream()

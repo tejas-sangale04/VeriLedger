@@ -25,42 +25,50 @@ from app.pipeline.explain import explain
 from app.pipeline.status import (
     REPROCESSABLE,
     InvalidTransition,
-    InvoiceNotFound,
+    apply_transition,
     transition,
     write_audit,
 )
-from app.services import mailer
+from app.services import limits, mailer, platform_usage, upload_quota
 from app.services import rules as rules_svc
+from app.services.company import get_company
 from app.services.counters import next_id
 from app.services.files import sniff
+from app.services.firestore import run_transaction
 from app.services.master_data import get_supplier
 from app.services.pagination import paginate
 from app.services.storage import Storage
+from app.services.tenancy import CompanyDB
 
 
-def file_key(file_hash: str, ext: str) -> str:
+def file_key(prefix: str, file_hash: str, ext: str) -> str:
     # Content-addressed: the same bytes always map to the same object, so saving is idempotent
     # and happens before the invoice record exists (no record ever points at a missing file).
-    return f"invoices/{file_hash}.{ext}"
+    return f"{prefix}{file_hash}.{ext}"
 
 
 def create_invoice(
-    db: firestore.Client, storage: Storage, data: bytes, file_name: str, uploaded_by: str
+    db: CompanyDB, storage: Storage, data: bytes, file_name: str, uploaded_by: str
 ) -> Invoice:
     content_type, ext = sniff(data)
     file_hash = hashlib.sha256(data).hexdigest()
-    storage.save(file_key(file_hash, ext), data, content_type)
+    platform_usage.preflight(db.client, "uploads")
+    quota_ref, slot = upload_quota.reserve(db.client, uploaded_by)
 
     @firestore.transactional
     def run(tx: firestore.Transaction) -> dict:
+        charge = upload_quota.commit(tx, quota_ref, slot)
+        daily = platform_usage.checked_ref(tx, db.client, "uploads")
         invoice_id = next_id(tx, db, "invoices", "INV")
+        tx.set(daily, {"uploads": firestore.Increment(1)}, merge=True)
+        tx.update(quota_ref, charge)
         now = datetime.now(UTC)
         doc = {
             "invoice_id": invoice_id,
             "status": InvoiceStatus.received.value,
             "status_reason": None,
             "file_name": file_name[:200] or f"invoice.{ext}",
-            "file_path": file_key(file_hash, ext),
+            "file_path": file_key(db.file_prefix, file_hash, ext),
             "content_type": content_type,
             "file_size": len(data),
             "file_hash": file_hash,
@@ -83,22 +91,28 @@ def create_invoice(
         )
         return doc
 
-    return Invoice(**run(db.transaction()))
+    try:
+        storage.save(file_key(db.file_prefix, file_hash, ext), data, content_type)
+        saved = run_transaction(db, run)
+    except Exception:
+        quota_ref.update({f"pending.{slot}": firestore.DELETE_FIELD})
+        raise
+    return Invoice(**saved)
 
 
-def get_invoice_doc(db: firestore.Client, invoice_id: str) -> dict:
+def get_invoice_doc(db: CompanyDB, invoice_id: str) -> dict:
     snap = db.collection("invoices").document(invoice_id).get()
     if not snap.exists:
         raise HTTPException(status_code=404, detail=f"{invoice_id} not found")
     return snap.to_dict()
 
 
-def get_invoice(db: firestore.Client, invoice_id: str) -> Invoice:
+def get_invoice(db: CompanyDB, invoice_id: str) -> Invoice:
     return Invoice(**get_invoice_doc(db, invoice_id))
 
 
 def list_invoices(
-    db: firestore.Client, limit: int, cursor: str | None, status: InvoiceStatus | None = None
+    db: CompanyDB, limit: int, cursor: str | None, status: InvoiceStatus | None = None
 ) -> Page[Invoice]:
     col = db.collection("invoices")
     query = col.where(filter=firestore.FieldFilter("status", "==", status.value)) if status else col
@@ -106,7 +120,7 @@ def list_invoices(
     return Page(items=[Invoice(**d.to_dict()) for d in docs], next_cursor=next_cursor)
 
 
-def list_audit(db: firestore.Client, invoice_id: str) -> Page[AuditEntry]:
+def list_audit(db: CompanyDB, invoice_id: str) -> Page[AuditEntry]:
     docs = (
         db.collection("audit_log")
         .where(filter=firestore.FieldFilter("invoice_id", "==", invoice_id))
@@ -117,33 +131,46 @@ def list_audit(db: firestore.Client, invoice_id: str) -> Page[AuditEntry]:
     return Page(items=[AuditEntry(**d.to_dict()) for d in docs])
 
 
-def reprocess(db: firestore.Client, invoice_id: str, actor: str) -> Invoice:
-    try:
-        transition(
+def reprocess(db: CompanyDB, invoice_id: str, actor: str) -> Invoice:
+    ref = db.collection("invoices").document(invoice_id)
+
+    @firestore.transactional
+    def run(tx):
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            raise HTTPException(404, f"{invoice_id} not found")
+        doc = snap.to_dict()
+        current = InvoiceStatus(doc["status"])
+        if current not in REPROCESSABLE:
+            raise HTTPException(
+                409,
+                "Only invoices on hold, needing review or failed can be reprocessed "
+                f"(this one is {current.value.replace('_', ' ')})",
+            )
+        used = doc.get("manual_reprocess_count", 0)
+        if used >= 2:
+            raise HTTPException(429, "This invoice has already been reprocessed twice.")
+        platform_usage.charge(tx, db.client, "reprocessing")
+        apply_transition(
+            tx,
             db,
-            invoice_id,
+            ref,
+            current,
             InvoiceStatus.received,
-            actor=actor,
-            action="reprocess_requested",
-            details="Sent back through the pipeline by a manager",
-            expected_from=REPROCESSABLE,
-            updates={"processing_attempts": 0},
+            actor,
+            "reprocess_requested",
+            "Sent back through the pipeline manually",
+            {"processing_attempts": 0, "manual_reprocess_count": used + 1},
         )
-    except InvoiceNotFound as exc:
-        raise HTTPException(status_code=404, detail=f"{invoice_id} not found") from exc
-    except InvalidTransition as exc:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Only invoices on hold, needing review or failed can be reprocessed "
-            f"(this one is {exc.current.value.replace('_', ' ')})",
-        ) from exc
+
+    run_transaction(db, run)
     return get_invoice(db, invoice_id)
 
 
 # ------------------------------------------------------------- approvals
 
 
-def _decide_as(db: firestore.Client, invoice_id: str, user: CurrentUser, verb: str) -> None:
+def _decide_as(db: CompanyDB, invoice_id: str, user: CurrentUser, verb: str) -> None:
     """Separation of duties: whoever uploaded an invoice can't approve or reject it."""
     if get_invoice_doc(db, invoice_id)["uploaded_by"] == user.uid:
         raise HTTPException(
@@ -163,7 +190,7 @@ def _not_waiting(exc: InvalidTransition, verb: str) -> HTTPException:
 DECIDABLE = frozenset({InvoiceStatus.pending_approval, InvoiceStatus.on_hold})
 
 
-def approve(db: firestore.Client, invoice_id: str, user: CurrentUser, comment: str | None) -> None:
+def approve(db: CompanyDB, invoice_id: str, user: CurrentUser, comment: str | None) -> None:
     _decide_as(db, invoice_id, user, "approve")
     if not (comment or "").strip() and (
         get_invoice_doc(db, invoice_id)["status"] == InvoiceStatus.on_hold.value
@@ -192,7 +219,7 @@ def approve(db: firestore.Client, invoice_id: str, user: CurrentUser, comment: s
         raise _not_waiting(exc, "approved") from exc
 
 
-def reject(db: firestore.Client, invoice_id: str, user: CurrentUser, reason: str) -> Invoice:
+def reject(db: CompanyDB, invoice_id: str, user: CurrentUser, reason: str) -> Invoice:
     _decide_as(db, invoice_id, user, "reject")
     try:
         transition(
@@ -228,7 +255,7 @@ DELETABLE = frozenset(
 )
 
 
-def delete_invoice(db: firestore.Client, invoice_id: str, user: CurrentUser) -> None:
+def delete_invoice(db: CompanyDB, invoice_id: str, user: CurrentUser) -> None:
     """Remove an invoice that was never posted, so a corrected copy can be uploaded. Posted
     invoices are in the ledger and stay. The audit log keeps the history, plus a 'deleted'
     entry. (The file is kept: copies of the same file share it.)"""
@@ -276,7 +303,7 @@ EMAILABLE = frozenset(
 )
 
 
-def email_recipient(db: firestore.Client, doc: dict) -> tuple[mailer.Mailer, Supplier]:
+def email_recipient(db: CompanyDB, doc: dict) -> tuple[mailer.Mailer, Supplier]:
     """The mail sender and the supplier on file for this invoice, or the reason there is none."""
     send = mailer.get_mailer()
     if send is None:
@@ -295,7 +322,7 @@ def email_recipient(db: firestore.Client, doc: dict) -> tuple[mailer.Mailer, Sup
     return send, supplier
 
 
-def draft_supplier_email(db: firestore.Client, invoice_id: str, rejected: bool) -> EmailDraft:
+def draft_supplier_email(db: CompanyDB, invoice_id: str, rejected: bool) -> EmailDraft:
     """Ask the Explanation Agent to write the email to the supplier (the template if the agent
     is off or its text fails the amount check). Nothing is sent. The model call is added to the
     invoice's AI usage."""
@@ -315,7 +342,12 @@ def draft_supplier_email(db: firestore.Client, invoice_id: str, rejected: bool) 
 
 
 def email_supplier(
-    db: firestore.Client, invoice_id: str, user: CurrentUser, email: SupplierEmail
+    db: CompanyDB,
+    invoice_id: str,
+    user: CurrentUser,
+    email: SupplierEmail,
+    *,
+    reservation=None,
 ) -> Invoice:
     """Email the supplier on file for this invoice, then record what happened on the invoice
     and in the audit log. A failed send is recorded and returned, not raised: the manager sees
@@ -330,16 +362,24 @@ def email_supplier(
         )
     send, supplier = email_recipient(db, doc)
 
+    company = get_company(db.client, db.company_id)
+    body = email.body
+    if company and not body.rstrip().endswith(company.name):
+        body = f"{body.rstrip()}\n\n{company.name}"
+    if reservation is None:
+        reservation = limits.supplier_send(db.client, user.uid)
     error = None
     try:
-        send.send(supplier.email, email.subject, email.body)
+        send.send(supplier.email, email.subject, body)
     except mailer.MailerError as exc:
         error = str(exc)
+    else:
+        limits.mark_sent(reservation)
     now = datetime.now(UTC)
     record = {
         "to": supplier.email,
         "subject": email.subject,
-        "body": email.body,
+        "body": body,
         "status": "failed" if error else "sent",
         "error": error,
         "by": user.uid,
@@ -370,7 +410,7 @@ def email_supplier(
     return get_invoice(db, invoice_id)
 
 
-def list_ledger(db: firestore.Client, limit: int, cursor: str | None) -> Page[LedgerEntry]:
+def list_ledger(db: CompanyDB, limit: int, cursor: str | None) -> Page[LedgerEntry]:
     col = db.collection("ledger_entries")
     docs, next_cursor = paginate(col, col, limit, cursor, order_field="posted_at")
     return Page(items=[LedgerEntry(**d.to_dict()) for d in docs], next_cursor=next_cursor)

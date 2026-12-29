@@ -1,10 +1,15 @@
 import logging
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from firebase_admin import auth
+from google.cloud import firestore
 from pydantic import BaseModel, EmailStr, Field, SecretStr
 
+from app.api.deps import RootDb
+from app.models.master_data import CompanyName
+from app.models.user import Industry
+from app.services import captcha, invitations, limits, platform_usage
 from app.services.otp_service import OTPError, OTPRateLimitError, create_otp, verify_otp
 
 logger = logging.getLogger(__name__)
@@ -13,12 +18,17 @@ router = APIRouter(prefix="/otp", tags=["OTP Authentication"])
 
 
 class SendOTPRequest(BaseModel):
+    captcha_token: str = Field(default="", max_length=2048)
     email: EmailStr
 
     purpose: Literal["signup", "forgot-password"]
 
 
 class VerifySignupRequest(BaseModel):
+    accepted_policy: Literal["beta-v1"]
+    company_name: CompanyName | None = None
+    invitation_code: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{32}$")
+    industry: Industry | None = None
     challenge_id: str = Field(min_length=20, max_length=128)
 
     otp: str = Field(pattern=r"^[0-9]{6}$")
@@ -52,17 +62,38 @@ def get_firebase_user(authorization):
         raise HTTPException(status_code=401, detail="Invalid authentication") from err
 
 
+@router.get("/captcha")
+def captcha_config(
+    request: Request, db: RootDb, purpose: Literal["signup", "forgot-password"] | None = None
+):
+    if purpose == "signup":
+        platform_usage.preflight(db, "registrations")
+    return {"site_key": captcha.keys(request)[0]}
+
+
 @router.post("/send")
 def send_otp_endpoint(
-    request: SendOTPRequest, authorization: Annotated[str | None, Header()] = None
+    request: SendOTPRequest,
+    http: Request,
+    db: RootDb,
+    authorization: Annotated[str | None, Header()] = None,
 ):
 
     email = str(request.email).strip().lower()
+    limits.consume(
+        db,
+        "otp_ip",
+        limits.client_ip(http),
+        10,
+        "Too many code requests from this network. Try again in an hour.",
+    )
+    captcha.verify(http, request.captcha_token, request.purpose)
     logger.info("OTP requested. Purpose: %s", request.purpose)
 
     generic_message = "If the account is eligible, a verification code will be sent."
 
     if request.purpose == "signup":
+        platform_usage.preflight(db, "registrations")
         user = get_firebase_user(authorization)
 
         if user.disabled:
@@ -111,7 +142,7 @@ def send_otp_endpoint(
 
 @router.post("/verify-signup")
 def verify_signup_endpoint(
-    request: VerifySignupRequest, authorization: Annotated[str | None, Header()] = None
+    request: VerifySignupRequest, db: RootDb, authorization: Annotated[str | None, Header()] = None
 ):
 
     user = get_firebase_user(authorization)
@@ -122,23 +153,54 @@ def verify_signup_endpoint(
     if user.email_verified:
         return {"message": "Email already verified"}
 
+    if not request.invitation_code and not (request.company_name and request.industry):
+        raise HTTPException(422, "Enter a company name and industry or an invitation code.")
+
+    if request.invitation_code:
+        invitations.validate_code(db, user, request.invitation_code)
+
     valid = verify_otp(request.challenge_id, user.email, request.otp, "signup")
 
     if not valid:
         raise HTTPException(status_code=400, detail="Invalid or expired OTP")
 
-    # Preserve existing custom claims
-    claims = dict(user.custom_claims or {})
+    reservation = platform_usage.reserve(db, "registrations")
+    try:
+        _complete_signup(user, request, db)
+    except Exception:
+        platform_usage.release(reservation, "registrations")
+        raise
+    return {"message": "Email verified successfully"}
 
-    # Assign staff role only if no role exists
-    if not claims.get("role"):
-        claims["role"] = "staff"
-        auth.set_custom_user_claims(user.uid, claims)
+
+def _complete_signup(user, request, db):
+    claims = dict(user.custom_claims or {})
+    if request.invitation_code:
+        claims.update(invitations.accept(db, user, request.invitation_code))
+    else:
+        if claims.get("company_id", user.uid) != user.uid:
+            raise HTTPException(409, "Continue with your company invitation.")
+        batch = db.batch()
+        batch.set(
+            db.collection("company_profiles").document(user.uid),
+            {"name": request.company_name},
+            merge=True,
+        )
+        batch.set(
+            db.collection("user_preferences").document(user.uid),
+            {"industry": request.industry.value, "company_name": request.company_name},
+            merge=True,
+        )
+        batch.commit()
+        claims.setdefault("company_id", user.uid)
+        claims.setdefault("role", "admin")
+    db.collection("policy_acceptances").document(user.uid).set(
+        {"version": request.accepted_policy, "accepted_at": firestore.SERVER_TIMESTAMP}, merge=True
+    )
+    auth.set_custom_user_claims(user.uid, claims)
 
     # Mark email as verified
     auth.update_user(user.uid, email_verified=True)
-
-    return {"message": "Email verified successfully"}
 
 
 @router.post("/verify-reset")

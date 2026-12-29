@@ -14,6 +14,7 @@ from app.services import firebase
 from app.services import storage as storage_svc
 from app.services.firestore import get_db
 from app.services.storage import LocalStorage, get_storage
+from app.services.tenancy import CompanyDB
 from tests.conftest import _fake_verify, bearer
 from tests.emulator_utils import clear_firestore
 from tests.factories import CONFIDENT, FakeExtractor, invoice_json
@@ -154,7 +155,7 @@ def test_timeout_then_success_on_task_retry(api, monkeypatch) -> None:
 def test_resuming_at_extracted_does_not_call_the_model_again(api, monkeypatch) -> None:
     fake = use(monkeypatch, FakeExtractor(invoice_json()))
     inv = run(api)
-    db = get_db()
+    db = CompanyDB(get_db(), "u-staff")
     # Simulate a crash right after the reading was saved: put it back to `extracted`.
     db.collection("invoices").document(inv["invoice_id"]).update({"status": "extracted"})
     assert runner.run_steps(db, inv["invoice_id"]) == S.needs_review
@@ -165,7 +166,7 @@ def test_resuming_at_extracted_does_not_call_the_model_again(api, monkeypatch) -
 def test_stricter_rules_apply_on_revalidation(api, monkeypatch) -> None:
     use(monkeypatch, FakeExtractor(invoice_json()))
     inv = run(api)
-    db = get_db()
+    db = CompanyDB(get_db(), "u-staff")
     db.collection("business_rules").document("default").set({"min_field_confidence": "0.99"})
     db.collection("invoices").document(inv["invoice_id"]).update({"status": "extracted"})
     runner.run_steps(db, inv["invoice_id"])

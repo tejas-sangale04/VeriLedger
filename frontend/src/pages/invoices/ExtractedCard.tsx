@@ -5,12 +5,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatDate, formatPaise, formatQty } from '@/lib/format'
 import type { Invoice } from '@/lib/types'
 
-function Field({ label, value, confidence }: { label: string; value: string | null | undefined; confidence?: number }) {
+function Field({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">
         {label}
-        {confidence !== undefined && <span className="ml-1 tabular-nums">· {Math.round(confidence * 100)}% sure</span>}
       </dt>
       <dd className="font-medium">{value || '—'}</dd>
     </div>
@@ -20,7 +19,6 @@ function Field({ label, value, confidence }: { label: string; value: string | nu
 /** What the Extraction Agent read, after code converted it, plus any checks that failed. */
 export function ExtractedCard({ inv }: { inv: Invoice }) {
   const e = inv.extracted
-  const conf = e?.field_confidence ?? {}
   const money = (p: number | null | undefined) => (p == null ? null : formatPaise(p))
 
   return (
@@ -41,20 +39,20 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
             </ul>
           </div>
         )}
-        {!e && <p className="text-muted-foreground">Not read yet.</p>}
+        {!e && <p className="text-muted-foreground">{inv.extraction_report?.length ? 'No usable reading. See the extraction report.' : 'Not read yet.'}</p>}
         <dl className="grid grid-cols-2 gap-4">
           <Field label="File" value={`${inv.file_name} (${Math.ceil(inv.file_size / 1024)} KB)`} />
-          <Field label="Supplier" value={e?.supplier_name} confidence={conf.supplier_name} />
-          <Field label="Invoice number" value={e?.invoice_no} confidence={conf.invoice_no} />
-          <Field label="Invoice date" value={e?.invoice_date && formatDate(e.invoice_date)} confidence={conf.invoice_date} />
-          <Field label="PO number" value={e?.po_number} confidence={conf.po_number} />
+          <Field label="Supplier" value={e?.supplier_name} />
+          <Field label="Invoice number" value={e?.invoice_no} />
+          <Field label="Invoice date" value={e?.invoice_date && formatDate(e.invoice_date)} />
+          <Field label="PO number" value={e?.po_number} />
           <Field label="Supplier GSTIN" value={e?.supplier_gstin} />
         </dl>
 
         {e && e.items.length > 0 && (
           <div className="-mx-2">
             <p className="px-2 text-xs text-muted-foreground">
-              Line items{conf.line_items !== undefined && ` · ${Math.round(conf.line_items * 100)}% sure`}
+              Line items
             </p>
             <Table>
               <TableHeader>
@@ -85,9 +83,6 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
 
         {e && (
           <dl className="ml-auto grid grid-cols-[auto_auto] gap-x-6 gap-y-1 tabular-nums">
-            {conf.totals !== undefined && (
-              <dd className="col-span-2 text-right text-xs text-muted-foreground">Totals · {Math.round(conf.totals * 100)}% sure</dd>
-            )}
             <dt className="text-muted-foreground">Subtotal</dt>
             <dd className="text-right">{money(e.subtotal_paise) ?? '—'}</dd>
             {e.igst_paise > 0 ? (
@@ -110,7 +105,7 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
 
         {inv.ai_usage && inv.ai_usage.calls > 0 && (
           <p className="text-xs text-muted-foreground">
-            Gemini: {inv.ai_usage.calls} call{inv.ai_usage.calls > 1 ? 's' : ''} ·{' '}
+            Extraction ·{' '}
             {(inv.ai_usage.input_tokens + inv.ai_usage.output_tokens).toLocaleString('en-IN')} tokens ·{' '}
             {(inv.ai_usage.latency_ms / 1000).toFixed(1)} s
           </p>

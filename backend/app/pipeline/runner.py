@@ -13,8 +13,16 @@ from google.cloud import firestore
 from opentelemetry import trace
 
 from app.agents import extraction
+from app.agents.metered import AiPaused
 from app.core.logging import log_context
-from app.models.invoice import AiUsage, Decision, Extracted, MatchIssue, MatchResult
+from app.models.invoice import (
+    AiUsage,
+    Decision,
+    Extracted,
+    ExtractionAttempt,
+    MatchIssue,
+    MatchResult,
+)
 from app.models.invoice import InvoiceStatus as S
 from app.models.invoice import MatchIssueKind as K
 from app.pipeline import lookup
@@ -27,6 +35,7 @@ from app.pipeline.status import InvalidTransition, transition
 from app.pipeline.validate import check, to_extracted
 from app.services import rules as rules_svc
 from app.services import storage as storage_svc
+from app.services.tenancy import CompanyDB
 
 logger = logging.getLogger(__name__)
 # Spans are no-ops unless an OpenTelemetry SDK and exporter are configured (e.g. Cloud Trace).
@@ -36,11 +45,11 @@ AGENT = "agent"
 Step = Callable[[firestore.Client, str], None]
 
 
-def _invoice(db: firestore.Client, invoice_id: str) -> dict:
+def _invoice(db: CompanyDB, invoice_id: str) -> dict:
     return db.collection("invoices").document(invoice_id).get().to_dict()
 
 
-def _start(db: firestore.Client, invoice_id: str) -> None:
+def _start(db: CompanyDB, invoice_id: str) -> None:
     # Duplicate check, part 1: the exact same file was uploaded before. Caught before any
     # model call, so a re-upload costs nothing.
     me = _invoice(db, invoice_id)
@@ -76,9 +85,38 @@ def _start(db: firestore.Client, invoice_id: str) -> None:
 MAX_EXTRACTION_ATTEMPTS = 2  # one read plus one corrective retry (Setup guide, Step 3)
 
 
-def _extract(db: firestore.Client, invoice_id: str) -> None:
-    """Gemini reads the file; code checks it. On failed checks the issues go back to Gemini
-    once. The last reading is saved either way; the validate step then decides."""
+def _record_checks(attempt: ExtractionAttempt, issues, threshold, last: bool):
+    """Associate existing validation messages with fields without changing validation rules."""
+    attempt.threshold = float(threshold)
+    if not issues:
+        return
+    attempt.outcome = "review" if last else "retry"
+    for issue in issues:
+        if issue.startswith("Not confident enough reading:"):
+            for name in issue.split(":", 1)[1].split(","):
+                attempt.flag(name.strip().replace(" ", "_"), f"Below the {threshold:.1%} minimum.")
+            continue
+        labels = {
+            "Supplier name": "supplier_name",
+            "Invoice number": "invoice_no",
+            "Invoice date": "invoice_date",
+            "Line amounts": "totals",
+            "Line ": "line_items",
+            "No line": "line_items",
+            "Subtotal": "totals",
+            "Total": "totals",
+            "Both IGST": "gst",
+            "CGST": "gst",
+            "SGST": "gst",
+            "IGST": "gst",
+            "GST": "gst",
+        }
+        field = next((k for prefix, k in labels.items() if issue.startswith(prefix)), "document")
+        attempt.flag(field, issue)
+
+
+def _extract(db: CompanyDB, invoice_id: str) -> None:
+    """Record each reader and its checks alongside the final extracted values."""
     extractor = extraction.get_extractor()
     if extractor is None:
         transition(
@@ -95,16 +133,52 @@ def _extract(db: firestore.Client, invoice_id: str) -> None:
         return
 
     doc = db.collection("invoices").document(invoice_id).get().to_dict()
-    data = storage_svc.get_storage().read(doc["file_path"])
+    data = storage_svc.get_storage().read(db.invoice_path(doc))
     min_confidence = rules_svc.get_rules(db).min_field_confidence
     usage = AiUsage(**(doc.get("ai_usage") or {}))
 
     extracted: Extracted | None = None
     issues: list[str] = []
     feedback: str | None = None
-    for _ in range(MAX_EXTRACTION_ATTEMPTS):
+    report = []
+    for index in range(MAX_EXTRACTION_ATTEMPTS):
         # Timeouts and API errors raise here, so the background task retries the step.
-        call = extractor.extract(data, doc["content_type"], feedback)
+        try:
+            call = extractor.extract(data, doc["content_type"], feedback)
+        except AiPaused as exc:
+            issues = [str(exc)]
+            attempt = getattr(exc, "local_attempt", None) or ExtractionAttempt(provider="Local")
+            attempt.outcome = "review"
+            attempt.flag("document", str(exc))
+            report.append(attempt)
+            extracted = None
+            break
+        except Exception as exc:
+            if getattr(exc, "local_attempt", None):
+                report.append(exc.local_attempt)
+            failed = ExtractionAttempt(provider="Gemini", outcome="review")
+            failed.flag(
+                "document",
+                "Gemini timed out."
+                if isinstance(exc, extraction.ExtractionTimeout)
+                else "The extraction request failed before validation.",
+            )
+            exc.extraction_report = [a.model_dump() for a in [*report, failed]]
+            raise
+        local = call.local_attempt
+        if local:
+            report.append(local)
+        if local and local.outcome == "review":
+            issues = local.problems.get("document") or [call.error]
+            usage.latency_ms += call.latency_ms
+            break
+        if not local or local.outcome == "fallback":
+            report.append(
+                ExtractionAttempt(
+                    provider="Gemini",
+                    scores=call.parsed.field_confidence.model_dump() if call.parsed else {},
+                )
+            )
         usage.calls += 1
         usage.input_tokens += call.input_tokens
         usage.output_tokens += call.output_tokens
@@ -114,11 +188,16 @@ def _extract(db: firestore.Client, invoice_id: str) -> None:
         else:
             extracted, issues = to_extracted(call.parsed)
             issues += check(extracted, min_confidence)
+        _record_checks(report[-1], issues, min_confidence, index + 1 == MAX_EXTRACTION_ATTEMPTS)
         if not issues:
             break
         feedback = "\n".join(f"- {issue}" for issue in issues)
 
-    updates = {"ai_usage": usage.model_dump(), "validation_issues": issues}
+    updates = {
+        "ai_usage": usage.model_dump(),
+        "validation_issues": issues,
+        "extraction_report": [attempt.model_dump() for attempt in report],
+    }
     if extracted is None:
         transition(
             db,
@@ -144,7 +223,7 @@ def _extract(db: firestore.Client, invoice_id: str) -> None:
     )
 
 
-def _validate(db: firestore.Client, invoice_id: str) -> None:
+def _validate(db: CompanyDB, invoice_id: str) -> None:
     """Deterministic checks on the saved reading (no model call, so safe to re-run)."""
     doc = db.collection("invoices").document(invoice_id).get().to_dict()
     extracted = Extracted(**doc["extracted"])
@@ -173,7 +252,7 @@ def _validate(db: firestore.Client, invoice_id: str) -> None:
     )
 
 
-def _match(db: firestore.Client, invoice_id: str) -> None:
+def _match(db: CompanyDB, invoice_id: str) -> None:
     """Duplicate check (part 2), supplier and PO lookup, and the 3-way match. Records what it
     found as match_result; the decide step turns that into a decision."""
     me = _invoice(db, invoice_id)
@@ -267,7 +346,7 @@ def _match(db: firestore.Client, invoice_id: str) -> None:
     )
 
 
-def _decide(db: firestore.Client, invoice_id: str) -> None:
+def _decide(db: CompanyDB, invoice_id: str) -> None:
     """Apply the business rules to the saved match result (no model call)."""
     me = _invoice(db, invoice_id)
     result = MatchResult(**me["match_result"])
@@ -296,7 +375,7 @@ def _decide(db: firestore.Client, invoice_id: str) -> None:
     )
 
 
-def _post(db: firestore.Client, invoice_id: str) -> None:
+def _post(db: CompanyDB, invoice_id: str) -> None:
     """Auto-approved invoices are posted straight away. Approved ones are posted by the approve
     request; this picks them up if that didn't finish."""
     post_invoice(db, invoice_id, AGENT)
@@ -317,7 +396,7 @@ STEPS: dict[S, Step] = {
 _MAX_STEPS = 20  # guards against a step that fails to move the invoice on
 
 
-def run_steps(db: firestore.Client, invoice_id: str) -> S:
+def run_steps(db: CompanyDB, invoice_id: str) -> S:
     ref = db.collection("invoices").document(invoice_id)
     for _ in range(_MAX_STEPS):
         status = S(ref.get().get("status"))
@@ -340,14 +419,14 @@ def run_steps(db: firestore.Client, invoice_id: str) -> S:
     raise RuntimeError(f"Pipeline did not settle after {_MAX_STEPS} steps")
 
 
-def process_invoice(db: firestore.Client, invoice_id: str, attempt: int, max_attempts: int) -> S:
+def process_invoice(db: CompanyDB, invoice_id: str, attempt: int, max_attempts: int) -> S:
     """Run the pipeline once. Raises on error so the caller (Cloud Tasks) retries, except on
     the last attempt, where the invoice is marked failed so a person picks it up."""
     with log_context(invoice_id=invoice_id):
         return _process(db, invoice_id, attempt, max_attempts)
 
 
-def _process(db: firestore.Client, invoice_id: str, attempt: int, max_attempts: int) -> S:
+def _process(db: CompanyDB, invoice_id: str, attempt: int, max_attempts: int) -> S:
     db.collection("invoices").document(invoice_id).update(
         {"processing_attempts": firestore.Increment(1)}
     )
@@ -368,7 +447,14 @@ def _process(db: firestore.Client, invoice_id: str, attempt: int, max_attempts: 
                 action="processing_failed",
                 details=f"Processing failed after {attempt} attempts ({type(exc).__name__}). "
                 "A person needs to check this invoice.",
-                updates={"decision": "needs_review"},
+                updates={
+                    "decision": "needs_review",
+                    **(
+                        {"extraction_report": exc.extraction_report}
+                        if hasattr(exc, "extraction_report")
+                        else {}
+                    ),
+                },
             )
         except InvalidTransition:
             logger.error("Could not mark invoice failed", extra={"invoice_id": invoice_id})

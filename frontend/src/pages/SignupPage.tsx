@@ -1,3 +1,4 @@
+import { LoadingScreen, Spinner } from '@/components/Loading'
 import {
   createUserWithEmailAndPassword,
   signOut,
@@ -9,7 +10,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  Loader2,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react'
@@ -25,10 +25,13 @@ import {
 import { Link, Navigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/AuthProvider'
+import { IndustrySelect } from '@/components/IndustrySelect'
 import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { policyVersion } from './Policies'
+import { humanCheck } from '@/lib/captcha'
 import { auth } from '@/lib/firebase'
 import {
   sendSignupOTP,
@@ -42,6 +45,22 @@ export function SignupPage() {
     'register' | 'verify' | 'success'
   >('register')
 
+  const [accepted, setAccepted] = useState(false)
+  const agreement = (
+    <div className="grid gap-2 text-sm">
+      {!accepted && <p className="text-muted-foreground">Public beta. Use sample invoices and verify all results.</p>}
+      <div className="flex items-start gap-2">
+        <input type="checkbox" id="agreement" required checked={accepted} className="mt-1 accent-brand"
+          onChange={event => setAccepted(event.target.checked)} />
+        <label htmlFor="agreement">{accepted ? 'Terms accepted and privacy policy acknowledged' : <>I agree to the <Link className="underline" to="/terms" target="_blank" rel="noopener">Terms of use</Link> and acknowledge the <Link className="underline" to="/privacy" target="_blank" rel="noopener">Privacy policy</Link>.</>}</label>
+      </div>
+    </div>
+  )
+
+  const [joining, setJoining] = useState(false)
+  const [invitationCode, setInvitationCode] = useState('')
+  const [companyName, setCompanyName] = useState('')
+  const [industry, setIndustry] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -93,7 +112,7 @@ export function SignupPage() {
   }, [step, challengeId])
 
   // Send signup verification code
-  async function requestOTP() {
+  async function requestOTP(verification?: string) {
     const currentUser = auth.currentUser
 
     if (!currentUser || !currentUser.email) {
@@ -110,7 +129,8 @@ export function SignupPage() {
 
       const response = await sendSignupOTP(
         currentUser.email,
-        token
+        token,
+        verification
       )
 
       setChallengeId(response.challenge_id)
@@ -133,6 +153,11 @@ export function SignupPage() {
     e.preventDefault()
     setError(null)
 
+    if (!joining && !companyName.trim()) {
+      setError('Please enter your company name.')
+      return
+    }
+
     if (!name.trim()) {
       setError('Please enter your full name.')
       return
@@ -151,6 +176,8 @@ export function SignupPage() {
     setLoading(true)
 
     try {
+      if (!accepted) return
+      const verification = await humanCheck('signup')
       const credential =
         await createUserWithEmailAndPassword(
           auth,
@@ -166,7 +193,7 @@ export function SignupPage() {
         displayName: name.trim(),
       })
 
-      await requestOTP()
+      await requestOTP(verification)
 
     } catch (err) {
       const code = (err as { code?: string }).code
@@ -255,6 +282,7 @@ export function SignupPage() {
     e.preventDefault()
     setError(null)
 
+    if (!accepted) return
     const code = otp.join('')
 
     if (!/^\d{6}$/.test(code)) {
@@ -282,7 +310,11 @@ export function SignupPage() {
       await verifySignupOTP(
         challengeId,
         code,
-        token
+        token,
+        industry,
+        companyName,
+        joining ? invitationCode : undefined,
+        policyVersion
       )
 
       // Refresh Firebase verification status
@@ -319,6 +351,7 @@ export function SignupPage() {
       await signOut(auth)
 
       setStep('register')
+      setIndustry('')
       setName('')
       setEmail('')
       setPassword('')
@@ -335,13 +368,39 @@ export function SignupPage() {
     }
   }
 
-  if (authLoading) {
-    return (
-      <p className="p-8 text-sm text-muted-foreground">
-        Loading…
-      </p>
-    )
-  }
+  const workspaceFields = (
+    <>
+      <div className="flex rounded-lg bg-muted p-1 text-sm">
+        {['Create a company', 'Join a company'].map((label, index) => (
+          <button key={label} type="button" disabled={loading} aria-pressed={joining === Boolean(index)}
+            className="flex-1 rounded-md py-2 aria-pressed:bg-background aria-pressed:shadow-sm"
+            onClick={() => setJoining(Boolean(index))}>{label}</button>
+        ))}
+      </div>
+      {joining ? (
+        <div className="grid gap-2">
+          <Label htmlFor="invitation">Invitation code</Label>
+          <Input id="invitation" value={invitationCode} required minLength={32} maxLength={32}
+            title="Paste the 32-character code from your invitation" disabled={loading}
+            onChange={event => setInvitationCode(event.target.value.trim())} />
+          <p className="text-xs text-muted-foreground">Use the email address your admin invited. Your company, industry and role are assigned automatically.</p>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-2">
+            <Label htmlFor="company-name">Company name</Label>
+            <Input id="company-name" autoComplete="organization" maxLength={120} required
+              placeholder="Enter your company name" value={companyName} disabled={loading}
+              onChange={e => setCompanyName(e.target.value)} pattern=".*\S.*" />
+          </div>
+          <IndustrySelect value={industry} onChange={setIndustry} disabled={loading} />
+          <p className="text-xs text-muted-foreground">You will be the administrator of a new, private workspace.</p>
+        </>
+      )}
+    </>
+  )
+
+  if (authLoading) return <LoadingScreen />
 
   if (
     user?.emailVerified &&
@@ -399,6 +458,8 @@ export function SignupPage() {
                   required
                 />
               </div>
+
+              {workspaceFields}
 
               {/* Email */}
               <div className="grid gap-2">
@@ -529,9 +590,11 @@ export function SignupPage() {
                 </p>
               )}
 
+              {agreement}
               <Button
                 type="submit"
                 disabled={
+                  !accepted ||
                   loading ||
                   password.length < 6 ||
                   password !== confirmPassword
@@ -539,7 +602,7 @@ export function SignupPage() {
                 className="w-full"
               >
                 {loading && (
-                  <Loader2 className="animate-spin" />
+                  <Spinner />
                 )}
 
                 {loading
@@ -584,6 +647,7 @@ export function SignupPage() {
               onSubmit={handleVerifyOTP}
               className="mt-8 grid gap-5"
             >
+              {workspaceFields}
               <div className="grid gap-3">
                 <Label id="signup-otp-label">
                   Verification code
@@ -657,9 +721,11 @@ export function SignupPage() {
                 </p>
               )}
 
+              {agreement}
               <Button
                 type="submit"
                 disabled={
+                  !accepted ||
                   loading ||
                   !challengeId ||
                   otp.join('').length !== 6
@@ -667,7 +733,7 @@ export function SignupPage() {
                 className="w-full"
               >
                 {loading && (
-                  <Loader2 className="animate-spin" />
+                  <Spinner />
                 )}
 
                 {loading
@@ -681,7 +747,7 @@ export function SignupPage() {
                 <button
                   type="button"
                   disabled={countdown > 0 || loading}
-                  onClick={requestOTP}
+                  onClick={() => requestOTP()}
                   className="font-semibold text-brand hover:underline disabled:opacity-50"
                 >
                   {countdown > 0
@@ -722,8 +788,7 @@ export function SignupPage() {
             </p>
 
             <p className="mt-2 text-sm text-muted-foreground">
-              An administrator must authorize your account
-              before you can access the workspace.
+              {joining ? 'Sign in to access your team workspace.' : 'Sign in to manage your company and invite employees.'}
             </p>
 
             <Button asChild className="mt-6 w-full">

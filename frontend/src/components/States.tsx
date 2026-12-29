@@ -1,14 +1,11 @@
-import { AlertCircle, Construction, Inbox, Loader2 } from 'lucide-react'
+import { LoadingPanel } from '@/components/Loading'
+import { AlertCircle, Construction, Inbox } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { FEATURES, type Feature } from '@/lib/features'
 
 export function LoadingState({ label = 'Loading…' }: { label?: string }) {
-  return (
-    <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-      <Loader2 className="size-4 animate-spin" /> {label}
-    </div>
-  )
+  return <LoadingPanel label={label} />
 }
 
 export function ErrorState({ error }: { error: Error }) {
