@@ -1,10 +1,6 @@
 import { Spinner } from '@/components/Loading'
 import {
   ArrowLeft,
-  Mail,
-  ShieldCheck,
-  Eye,
-  EyeOff,
   CheckCircle2,
   X,
 } from 'lucide-react'
@@ -19,7 +15,8 @@ import {
 
 import { Link } from 'react-router-dom'
 
-import { BrandMark } from '@/components/BrandMark'
+import { AuthHeading, AuthLayout } from '@/components/AuthLayout'
+import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -294,262 +291,225 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-background p-6">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-background p-8 shadow-sm">
+    <AuthLayout>
+      {/* STEP 1: Enter email */}
+      {step === 'email' && (
+        <>
+          <AuthHeading title="Forgot password?">Enter your registered email address to receive a six-digit verification code.</AuthHeading>
 
-        {/* Branding */}
-        <div className="mb-8 flex items-center justify-center gap-3">
-          <BrandMark />
-
-          <span className="text-lg font-semibold">
-            VeriLedger
-          </span>
-        </div>
-
-        {/* STEP 1: Enter email */}
-        {step === 'email' && (
-          <>
-            <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-brand/10 text-brand">
-              <Mail className="size-6" />
-            </div>
-
-            <h1 className="text-2xl font-semibold">
-              Forgot password?
-            </h1>
-
-            <p className="mt-2 text-sm text-muted-foreground">
-              Enter your registered email address to receive
-              a verification code.
-            </p>
-
-            <form
-              onSubmit={handleSendOTP}
-              className="mt-8 grid gap-4"
-            >
-              <div className="grid gap-2">
-                <Label htmlFor="email">
-                  Email address
-                </Label>
-
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="name@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={loading}
-                  required
-                />
-              </div>
-
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-                >
-                  {error}
-                </p>
-              )}
-
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full"
-              >
-                {loading && (
-                  <Spinner />
-                )}
-
-                {loading
-                  ? 'Sending code…'
-                  : 'Send verification code'}
-              </Button>
-            </form>
-          </>
-        )}
-
-        {/* STEP 2: Enter OTP */}
-        {step === 'reset' && (
-          <>
-            <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-brand/10 text-brand">
-              <ShieldCheck className="size-6" />
-            </div>
-
-            <h1 className="text-2xl font-semibold">
-              Enter verification code
-            </h1>
-
-            <p className="mt-2 text-sm text-muted-foreground">
-              Enter the six-digit verification code requested
-              for{' '}
-              <span className="font-medium text-foreground">
-                {email}
-              </span>
-              .
-            </p>
-
-            <button
-              type="button"
-              onClick={changeEmail}
-              disabled={loading}
-              className="mt-1 text-sm font-medium text-brand hover:underline"
-            >
-              Change email address
-            </button>
-
-            <form
-              onSubmit={handleContinue}
-              className="mt-8 grid gap-5"
-            >
-              {/* Six individual OTP boxes */}
-              <div className="grid gap-3">
-                <Label id="otp-label">
-                  Verification code
-                </Label>
-
-                <div
-                  role="group"
-                  aria-labelledby="otp-label"
-                  className="grid grid-cols-6 gap-2"
-                >
-                  {otp.map((digit, index) => (
-                    <Input
-                      key={index}
-                      ref={(element) => {
-                        otpRefs.current[index] = element
-                      }}
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete={
-                        index === 0
-                          ? 'one-time-code'
-                          : 'off'
-                      }
-                      aria-label={`Verification digit ${index + 1}`}
-                      maxLength={index === 0 ? 6 : 1}
-                      placeholder="0"
-                      value={digit}
-                      disabled={loading}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) =>
-                        handleOtpChange(
-                          index,
-                          e.target.value
-                        )
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Backspace') {
-                          handleOtpBackspace(index)
-                        }
-
-                        if (e.key === 'ArrowLeft' && index > 0) {
-                          otpRefs.current[index - 1]?.focus()
-                        }
-
-                        if (e.key === 'ArrowRight' && index < 5) {
-                          otpRefs.current[index + 1]?.focus()
-                        }
-                      }}
-                      onPaste={handleOtpPaste}
-                      className="h-14 w-full rounded-lg px-0 text-center text-xl font-semibold focus-visible:ring-brand"
-                    />
-                  ))}
-                </div>
-
-                <p className="text-xs text-muted-foreground">
-                  The verification code expires in 5 minutes.
-                </p>
-              </div>
-
-              {/* OTP request message */}
-              {message && (
-                <p
-                  role="status"
-                  className="rounded-md border border-brand/20 bg-brand/5 px-3 py-2 text-sm text-brand"
-                >
-                  {message}
-                </p>
-              )}
-
-              {/* Error message */}
-              {error && !showPasswordModal && (
-                <p
-                  role="alert"
-                  className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-                >
-                  {error}
-                </p>
-              )}
-
-              {/* Continue button */}
-              <Button
-                type="submit"
-                disabled={
-                  loading || otp.join('').length !== 6
-                }
-                className="w-full"
-              >
-                {loading ? <><Spinner /> Please wait…</> : 'Continue'}
-              </Button>
-
-              {/* Resend OTP */}
-              <div className="text-center text-sm text-muted-foreground">
-                Didn't receive the code?{' '}
-
-                <button
-                  type="button"
-                  disabled={countdown > 0 || loading}
-                  onClick={requestOTP}
-                  className="font-medium text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {loading
-                    ? <span className="inline-flex items-center gap-2"><Spinner /> Sending…</span>
-                    : countdown > 0
-                      ? `Resend in ${countdown}s`
-                      : 'Resend code'}
-                </button>
-              </div>
-            </form>
-          </>
-        )}
-
-        {/* STEP 3: Password reset successful */}
-        {step === 'success' && (
-          <div className="text-center">
-            <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-green-500/10 text-green-600">
-              <CheckCircle2 className="size-8" />
-            </div>
-
-            <h1 className="text-2xl font-semibold">
-              Password reset successful
-            </h1>
-
-            <p className="mt-3 text-sm text-muted-foreground">
-              Your password has been updated successfully.
-              You can now sign in using your new password.
-            </p>
-
-            <Button asChild className="mt-6 w-full">
-              <Link to="/login">
-                Sign in
-              </Link>
-            </Button>
-          </div>
-        )}
-
-        {/* Back to login */}
-        {step !== 'success' && (
-          <Link
-            to="/login"
-            className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+          <form
+            onSubmit={handleSendOTP}
+            className="grid grid-cols-1 gap-4"
           >
-            <ArrowLeft className="size-4" />
+            <div className="grid gap-2">
+              <Label htmlFor="email">
+                Email address
+              </Label>
 
-            Back to sign in
-          </Link>
-        )}
-      </div>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                className="h-10" placeholder="name@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={loading}
+                required
+              />
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="h-10 w-full"
+            >
+              {loading && (
+                <Spinner />
+              )}
+
+              {loading
+                ? 'Sending code…'
+                : 'Send verification code'}
+            </Button>
+          </form>
+        </>
+      )}
+
+      {/* STEP 2: Enter OTP */}
+      {step === 'reset' && (
+        <>
+          <AuthHeading title="Enter verification code">Enter the six-digit code for <strong className="font-medium text-foreground">{email}</strong>.</AuthHeading>
+
+          <button
+            type="button"
+            onClick={changeEmail}
+            disabled={loading}
+            className="-mt-4 mb-5 block text-sm font-medium text-brand hover:underline"
+          >
+            Change email address
+          </button>
+
+          <form
+            onSubmit={handleContinue}
+            className="grid grid-cols-1 gap-5"
+          >
+            {/* Six individual OTP boxes */}
+            <div className="grid gap-3">
+              <Label id="otp-label">
+                Verification code
+              </Label>
+
+              <div
+                role="group"
+                aria-labelledby="otp-label"
+                className="grid grid-cols-6 gap-2"
+              >
+                {otp.map((digit, index) => (
+                  <Input
+                    key={index}
+                    ref={(element) => {
+                      otpRefs.current[index] = element
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={
+                      index === 0
+                        ? 'one-time-code'
+                        : 'off'
+                    }
+                    aria-label={`Verification digit ${index + 1}`}
+                    maxLength={index === 0 ? 6 : 1}
+                    placeholder="0"
+                    value={digit}
+                    disabled={loading}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) =>
+                      handleOtpChange(
+                        index,
+                        e.target.value
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Backspace') {
+                        handleOtpBackspace(index)
+                      }
+
+                      if (e.key === 'ArrowLeft' && index > 0) {
+                        otpRefs.current[index - 1]?.focus()
+                      }
+
+                      if (e.key === 'ArrowRight' && index < 5) {
+                        otpRefs.current[index + 1]?.focus()
+                      }
+                    }}
+                    onPaste={handleOtpPaste}
+                    className="h-12 px-0 text-center text-xl font-semibold tabular-nums md:text-xl"
+                  />
+                ))}
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                The verification code expires in 5 minutes.
+              </p>
+            </div>
+
+            {/* OTP request message */}
+            {message && (
+              <p
+                role="status"
+                className="rounded-md border border-brand/20 bg-brand/5 px-3 py-2 text-sm text-brand"
+              >
+                {message}
+              </p>
+            )}
+
+            {/* Error message */}
+            {error && !showPasswordModal && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
+
+            {/* Continue button */}
+            <Button
+              type="submit"
+              disabled={
+                loading || otp.join('').length !== 6
+              }
+              className="h-10 w-full"
+            >
+              {loading ? <><Spinner /> Please wait…</> : 'Continue'}
+            </Button>
+
+            {/* Resend OTP */}
+            <div className="text-center text-sm text-muted-foreground">
+              Didn't receive the code?{' '}
+
+              <button
+                type="button"
+                disabled={countdown > 0 || loading}
+                onClick={requestOTP}
+                className="font-medium text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading
+                  ? <span className="inline-flex items-center gap-2"><Spinner /> Sending…</span>
+                  : countdown > 0
+                    ? `Resend in ${countdown}s`
+                    : 'Resend code'}
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+
+      {/* STEP 3: Password reset successful */}
+      {step === 'success' && (
+        <div>
+          <div className="mb-4 text-success">
+            <CheckCircle2 className="size-8" />
+          </div>
+
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Password reset successful
+          </h1>
+
+          <p className="mt-3 text-sm text-muted-foreground">
+            Your password has been updated successfully.
+            You can now sign in using your new password.
+          </p>
+
+          <Button asChild className="mt-6 h-10 w-full">
+            <Link to="/login">
+              Sign in
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      {/* Back to login */}
+      {step !== 'success' && (
+        <Link
+          to="/login"
+          className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+
+          Back to sign in
+        </Link>
+      )}
+
 
       {/* PASSWORD RESET MODAL */}
       <dialog
@@ -559,7 +519,7 @@ export function ForgotPasswordPage() {
           e.preventDefault()
           closePasswordModal()
         }}
-        className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border bg-background p-6 text-foreground shadow-2xl backdrop:bg-black/50"
+        className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border bg-background p-6 text-foreground shadow-lg backdrop:bg-slate-950/40"
       >
         {/* Close modal button */}
         <button
@@ -572,15 +532,10 @@ export function ForgotPasswordPage() {
           <X className="size-5" />
         </button>
 
-        {/* Modal icon */}
-        <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-brand/10 text-brand">
-          <ShieldCheck className="size-6" />
-        </div>
-
         {/* Modal heading */}
         <h2
           id="password-modal-title"
-          className="text-xl font-semibold"
+          className="pr-7 text-xl font-semibold tracking-tight"
         >
           Create new password
         </h2>
@@ -600,43 +555,15 @@ export function ForgotPasswordPage() {
               New password
             </Label>
 
-            <div className="relative">
-              <Input
-                id="new-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                placeholder="Minimum 6 characters"
-                minLength={6}
-                maxLength={128}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pr-10"
-                disabled={loading}
-                required
-              />
-
-              <button
-                type="button"
-                aria-label={
-                  showPassword
-                    ? 'Hide password'
-                    : 'Show password'
-                }
-                onClick={() =>
-                  setShowPassword((previous) => !previous)
-                }
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
-              >
-                {showPassword ? (
-                  <EyeOff className="size-4" />
-                ) : (
-                  <Eye className="size-4" />
-                )}
-              </button>
-            </div>
+            <PasswordInput
+              id="new-password" autoComplete="new-password" required disabled={loading}
+              minLength={6} maxLength={128} placeholder="At least 6 characters"
+              value={password} onChange={e => setPassword(e.target.value)}
+              visible={showPassword} onToggle={() => setShowPassword(s => !s)}
+            />
 
             <p className="text-xs text-muted-foreground">
-              Password must contain at least 6 characters.
+              Use 6 to 128 characters.
             </p>
           </div>
 
@@ -646,53 +573,19 @@ export function ForgotPasswordPage() {
               Confirm password
             </Label>
 
-            <div className="relative">
-              <Input
-                id="confirm-password"
-                type={
-                  showConfirmPassword
-                    ? 'text'
-                    : 'password'
-                }
-                autoComplete="new-password"
-                placeholder="Re-enter your password"
-                value={confirmPassword}
-                onChange={(e) =>
-                  setConfirmPassword(e.target.value)
-                }
-                className="pr-10"
-                disabled={loading}
-                required
-              />
-
-              <button
-                type="button"
-                aria-label={
-                  showConfirmPassword
-                    ? 'Hide confirm password'
-                    : 'Show confirm password'
-                }
-                onClick={() =>
-                  setShowConfirmPassword(
-                    (previous) => !previous
-                  )
-                }
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
-              >
-                {showConfirmPassword ? (
-                  <EyeOff className="size-4" />
-                ) : (
-                  <Eye className="size-4" />
-                )}
-              </button>
-            </div>
+            <PasswordInput
+              id="confirm-password" autoComplete="new-password" required disabled={loading}
+              toggleLabel="confirm password" placeholder="Re-enter password"
+              value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+              visible={showConfirmPassword} onToggle={() => setShowConfirmPassword(s => !s)}
+            />
 
             {/* Live password matching */}
             {confirmPassword.length > 0 && (
               <p
                 className={`text-xs ${
                   password === confirmPassword
-                    ? 'text-green-600'
+                    ? 'text-success'
                     : 'text-destructive'
                 }`}
               >
@@ -721,7 +614,7 @@ export function ForgotPasswordPage() {
               password.length < 6 ||
               password !== confirmPassword
             }
-            className="mt-2 w-full"
+            className="mt-2 h-10 w-full"
           >
             {loading && (
               <Spinner />
@@ -738,12 +631,12 @@ export function ForgotPasswordPage() {
             variant="outline"
             onClick={closePasswordModal}
             disabled={loading}
-            className="w-full"
+            className="h-10 w-full"
           >
             Cancel
           </Button>
         </form>
       </dialog>
-    </main>
+    </AuthLayout>
   )
 }

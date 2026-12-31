@@ -37,12 +37,12 @@ function AddSupplierForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Card className="mb-6">
+    <Card className="mb-5">
       <CardHeader>
         <CardTitle className="text-base">New supplier</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-3">
+        <form onSubmit={onSubmit} className="grid gap-4 lg:grid-cols-3">
           <div className="grid gap-2">
             <Label htmlFor="s-name">Name</Label>
             <Input id="s-name" required value={name} onChange={(e) => setName(e.target.value)} />
@@ -56,11 +56,11 @@ function AddSupplierForm({ onDone }: { onDone: () => void }) {
             <Input id="s-gstin" maxLength={15} placeholder="27ABCDE1234F1Z5" value={gstin} onChange={(e) => setGstin(e.target.value)} />
           </div>
           {mutation.isError && (
-            <div className="sm:col-span-3">
+            <div className="lg:col-span-3">
               <ErrorState error={mutation.error} />
             </div>
           )}
-          <div className="flex gap-2 sm:col-span-3">
+          <div className="flex flex-wrap justify-end gap-2 border-t pt-4 lg:col-span-3">
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending ? <><Spinner /> Saving…</> : 'Add supplier'}
             </Button>
@@ -88,7 +88,7 @@ function EditSupplierForm({ supplier, onDone }: { supplier: Supplier; onDone: ()
   })
 
   return (
-    <Card className="mb-6">
+    <Card className="mb-5">
       <CardHeader>
         <CardTitle className="text-base">
           Edit {supplier.name} ({supplier.supplier_id})
@@ -115,7 +115,7 @@ function EditSupplierForm({ supplier, onDone }: { supplier: Supplier; onDone: ()
               <ErrorState error={mutation.error} />
             </div>
           )}
-          <div className="flex gap-2 sm:col-span-2">
+          <div className="flex flex-wrap justify-end gap-2 border-t pt-4 sm:col-span-2">
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending ? <><Spinner /> Saving…</> : 'Save changes'}
             </Button>
@@ -140,7 +140,7 @@ export function SuppliersPage() {
     <>
       <PageHeader
         title="Suppliers"
-        description={isAdmin ? 'Suppliers you buy from.' : 'Suppliers you buy from. Only admins can add suppliers.'}
+        description={isAdmin ? 'Manage supplier contacts and GST registration details.' : 'Manage supplier contacts and GST registration details. Only admins can add suppliers.'}
         actions={
           isAdmin &&
           !adding && (
@@ -152,33 +152,34 @@ export function SuppliersPage() {
       />
       {adding && <AddSupplierForm onDone={() => setAdding(false)} />}
       {editing && <EditSupplierForm key={editing.supplier_id} supplier={editing} onDone={() => setEditing(null)} />}
-      <Card className="py-2">
-        <CardContent className="px-2">
+      <Card className="@container overflow-hidden py-0">
+        <CardContent className="px-0">
           {suppliers.isPending && <LoadingState />}
           {suppliers.isError && <ErrorState error={suppliers.error} />}
           {suppliers.data?.items.length === 0 && <EmptyState title="No suppliers yet" />}
           {!!suppliers.data?.items.length && (
-            <Table>
-              <TableHeader>
+            <Table className="@max-2xl:block">
+              <TableHeader className="@max-2xl:sr-only">
                 <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
+                  <TableHead className="pl-5">Supplier</TableHead>
+                  <TableHead>Accounts email</TableHead>
                   <TableHead>GSTIN</TableHead>
                   <TableHead>Added</TableHead>
-                  {isAdmin && <TableHead className="w-12" />}
+                  {isAdmin && <TableHead className="w-14"><span className="sr-only">Actions</span></TableHead>}
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="@max-2xl:block">
                 {suppliers.data.items.map((s) => (
-                  <TableRow key={s.supplier_id}>
-                    <TableCell className="font-mono text-xs">{s.supplier_id}</TableCell>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell>{s.email}</TableCell>
-                    <TableCell className="font-mono text-xs">{s.gstin ?? '—'}</TableCell>
-                    <TableCell>{formatDate(s.created_at)}</TableCell>
+                  <TableRow key={s.supplier_id} className="@max-2xl:grid @max-2xl:grid-cols-[minmax(0,1fr)_auto] @max-2xl:gap-y-1 @max-2xl:p-4 @max-2xl:[&>td]:p-0">
+                    <TableCell className="min-w-0 pl-5 @2xl:min-w-40 wrap-anywhere whitespace-normal">
+                      <p className="font-medium">{s.name}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{s.supplier_id}</p>
+                    </TableCell>
+                    <TableCell className="col-span-2 min-w-0 wrap-anywhere whitespace-normal @2xl:min-w-40">{s.email}</TableCell>
+                    <TableCell className="col-span-2 font-mono text-[13px] text-secondary-foreground"><span className="font-sans text-xs text-muted-foreground @2xl:hidden">GSTIN </span>{s.gstin ?? '—'}</TableCell>
+                    <TableCell className="col-span-2 text-muted-foreground @max-2xl:text-xs"><span className="@2xl:hidden">Added </span>{formatDate(s.created_at)}</TableCell>
                     {isAdmin && (
-                      <TableCell>
+                      <TableCell className="col-start-2 row-start-1">
                         <Button variant="ghost" size="icon" aria-label={`Edit ${s.name}`} onClick={() => { setAdding(false); setEditing(s) }}>
                           <Pencil />
                         </Button>

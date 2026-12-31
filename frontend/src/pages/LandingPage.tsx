@@ -1,13 +1,14 @@
 import { ArrowRight, CheckCircle2, FileCheck2, ScanLine, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from '@/components/BrandMark'
+import { Button } from '@/components/ui/button'
 import './landing.css'
 
 function Preview() {
   return (
     <div className="vl-preview" role="img" aria-label="Example invoice for ₹12,600 matched with a purchase order and delivery">
       <div className="vl-screen" aria-hidden="true">
-        <aside><BrandMark className="rounded-sm bg-white" />VeriLedger<br/><br/>Overview<strong>Invoices</strong>Purchase orders<br/>Deliveries<br/>Suppliers<br/>Approvals<br/>Ledger</aside>
+        <aside><BrandMark className="rounded-sm bg-white" />VeriLedger<br/><br/>Dashboard<strong>Invoices</strong>Purchase orders<br/>Deliveries<br/>Suppliers<br/>Approvals<br/>Ledger</aside>
         <div className="vl-paper">
           <div className="flex justify-between items-center"><b>Tax invoice</b><strong>✓ Matched</strong></div>
           <div className="flex justify-between my-[3cqw]"><div>SUPPLIER<h4>Mehta Paper Co.</h4>Ahmedabad, Gujarat</div><div className="text-right">INV-0248<h4>PO-1042</h4>12 Mar 2026</div></div>
@@ -36,24 +37,26 @@ export function LandingPage() {
   return (
     <div className="vl-landing">
       <header>
-        <div className="flex items-center gap-2 text-xl font-bold tracking-tight"><BrandMark/>VeriLedger</div>
-        <Link to="/login" className="font-semibold hover:underline">Sign in</Link>
+        <div className="flex items-center gap-2 text-xl font-semibold tracking-tight"><BrandMark className="size-8" />VeriLedger</div>
+        <Button asChild variant="outline"><Link to="/login">Sign in</Link></Button>
       </header>
       <main>
         <section>
-          <div className="vl-tag" aria-label="Invoice automation"><i/>𝖨𝗇𝗏𝗈𝗂𝖼𝖾 𝖺𝗎𝗍𝗈𝗆𝖺𝗍𝗂𝗈𝗇</div>
+          <div className="vl-tag"><i aria-hidden="true" />Accounts payable</div>
           <h1><span>Invoice checks</span><br/>made simple.</h1>
           <p>
-            <span className="sr-only">VeriLedger reads supplier invoices and checks them against purchase orders and deliveries. Approve matching invoices automatically and send discrepancies to a manager for review.</span>
-            <span aria-hidden="true" style={{ fontFamily: '"Cambria Math", "STIX Two Math", math' }}>𝖵𝖾𝗋𝗂𝖫𝖾𝖽𝗀𝖾𝗋 𝗋𝖾𝖺𝖽𝗌 𝗌𝗎𝗉𝗉𝗅𝗂𝖾𝗋 𝗂𝗇𝗏𝗈𝗂𝖼𝖾𝗌 𝖺𝗇𝖽 𝖼𝗁𝖾𝖼𝗄𝗌 𝗍𝗁𝖾𝗆 𝖺𝗀𝖺𝗂𝗇𝗌𝗍 𝗉𝗎𝗋𝖼𝗁𝖺𝗌𝖾 𝗈𝗋𝖽𝖾𝗋𝗌 𝖺𝗇𝖽 𝖽𝖾𝗅𝗂𝗏𝖾𝗋𝗂𝖾𝗌. 𝖠𝗉𝗉𝗋𝗈𝗏𝖾 𝗆𝖺𝗍𝖼𝗁𝗂𝗇𝗀 𝗂𝗇𝗏𝗈𝗂𝖼𝖾𝗌 𝖺𝗎𝗍𝗈𝗆𝖺𝗍𝗂𝖼𝖺𝗅𝗅𝗒 𝖺𝗇𝖽 𝗌𝖾𝗇𝖽 𝖽𝗂𝗌𝖼𝗋𝖾𝗉𝖺𝗇𝖼𝗂𝖾𝗌 𝗍𝗈 𝖺 𝗆𝖺𝗇𝖺𝗀𝖾𝗋 𝖿𝗈𝗋 𝗋𝖾𝗏𝗂𝖾𝗐.</span>
+            VeriLedger matches supplier invoices against purchase orders and goods receipts.
+            Automatically approve eligible matches and send discrepancies to a manager for review.
           </p>
           <ul>{['GST checks', 'Duplicate detection', 'Audit trail'].map(item => <li key={item}><CheckCircle2 size={16}/>{item}</li>)}</ul>
-          <Link className="vl-start" to="/signup">Get started <ArrowRight size={19}/></Link>
+          <Button asChild size="lg" className="h-11 gap-4 has-[>svg]:px-6">
+            <Link to="/signup">Get started <ArrowRight aria-hidden="true" /></Link>
+          </Button>
         </section>
         <Preview/>
       </main>
-      <footer className="mx-auto flex w-[89%] max-w-[1380px] flex-wrap gap-4 border-t py-5 text-sm">
-        <strong>Public beta</strong>
+      <footer className="mx-auto flex w-[89%] max-w-[1280px] flex-wrap items-center gap-4 border-t py-5 text-[13px] text-muted-foreground">
+        <strong className="text-brand">Public beta</strong>
         <span>Try VeriLedger with sample invoices.</span>
         <Link className="underline" to="/privacy">Privacy policy</Link>
         <Link className="underline" to="/terms">Terms of use</Link>

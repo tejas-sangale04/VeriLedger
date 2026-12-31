@@ -1,3 +1,4 @@
+import { ChevronRight, ShoppingCart, Truck, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
@@ -5,7 +6,7 @@ import { Link } from 'react-router-dom'
 
 import { NAV } from '@/components/nav'
 import { ErrorState, LoadingState } from '@/components/States'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { IndustrySelect } from '@/components/IndustrySelect'
 import { Button } from '@/components/ui/button'
 import type { Industry } from '@/lib/catalogue'
@@ -22,6 +23,8 @@ const BLURBS: Record<string, string> = {
   '/approvals': 'Invoices waiting for a manager decision.',
   '/ledger': 'Invoices posted for payment.',
   '/dashboard': 'Volumes, decisions and money saved.',
+  '/settings/company': 'Manage buyer details for purchase orders.',
+  '/admin/users': 'Manage team members and access.',
   '/settings/rules': 'Price tolerance and approval limits.',
 }
 
@@ -62,36 +65,57 @@ export function HomePage() {
   if (me.isError) return <ErrorState error={me.error} />
 
   const role = me.data.role
-  const shortcuts = NAV.flatMap((s) => s.items).filter((i) => i.minimum && hasRole(role, i.minimum))
+  const groups = NAV.map(({ section, items }) => ({
+    section,
+    items: items.filter(i => i.minimum && hasRole(role, i.minimum)),
+  })).filter(group => group.items.length)
+  const workflow = [
+    { to: '/purchase-orders/new', label: 'Create purchase order', icon: ShoppingCart },
+    { to: '/deliveries/new', label: 'Record delivery', icon: Truck },
+    { to: '/invoices/upload', label: 'Upload invoice', icon: Upload },
+  ]
 
   return (
     <div className="grid gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Welcome</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Signed in as {me.data.email}
-          {role ? ` with the ${role} role.` : '.'}
+        <h1 className="text-2xl font-semibold tracking-tight">Accounts payable</h1>
+        <p className="mt-1 break-words text-sm text-muted-foreground">
+          Signed in as {me.data.email}{role ? ` with the ${role} role.` : '.'}
         </p>
       </div>
       {role && canEditCompany && <IndustrySetup />}
       {role ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {shortcuts.map(({ to, label, icon: Icon }) => (
-            <Link key={to} to={to} className="group">
-              <Card className="h-full gap-2 transition-colors group-hover:border-ring">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Icon className="size-4 text-muted-foreground" /> {label}
-                  </CardTitle>
-                  <CardDescription>{BLURBS[to]}</CardDescription>
-                </CardHeader>
-              </Card>
-            </Link>
-          ))}
-        </div>
+        <>
+          <nav aria-label="Purchase workflow" className="flex flex-wrap gap-2">
+            {workflow.map(({ to, label, icon: Icon }) => (
+              <Button key={to} asChild variant={to === '/purchase-orders/new' ? 'default' : 'outline'}>
+                <Link to={to}><Icon />{label}</Link>
+              </Button>
+            ))}
+          </nav>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            {groups.map(({ section, items }) => (
+              <section key={section} className="min-w-0 rounded-lg border bg-card shadow-xs">
+                <h2 className="border-b px-5 py-3.5 font-semibold">{section}</h2>
+                <div className="divide-y">
+                  {items.map(({ to, label, icon: Icon }) => (
+                    <Link key={to} to={to} className="group flex items-center gap-3 px-5 py-3 hover:bg-canvas">
+                      <Icon strokeWidth={1.75} className="size-[18px] shrink-0 text-muted-foreground group-hover:text-brand" />
+                      <div className="min-w-0">
+                        <p className="font-medium group-hover:text-brand">{label}</p>
+                        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{BLURBS[to]}</p>
+                      </div>
+                      <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
       ) : (
         <Card>
-          <CardContent className="text-sm">You don't have a role yet. Ask an admin to assign you one.</CardContent>
+          <CardContent>You don't have a role yet. Ask an admin to assign you one.</CardContent>
         </Card>
       )}
     </div>

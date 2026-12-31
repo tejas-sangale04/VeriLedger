@@ -11,7 +11,6 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { createGoodsReceipt, getPurchaseOrder, listPurchaseOrders } from '@/lib/api'
 import { formatQty, remainingQty } from '@/lib/format'
@@ -65,11 +64,14 @@ export function RecordDeliveryPage() {
 
   return (
     <>
-      <PageHeader title="Record delivery" description="Enter what actually arrived. You can record a partial delivery and the rest later." />
+      <PageHeader title="Record delivery" description="Record a full or partial delivery against an open purchase order." />
       <form onSubmit={onSubmit}>
-        <Card>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
+        <Card className="@container">
+          <CardHeader>
+            <CardTitle>Delivery details</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 @xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="grid min-w-0 gap-2">
               <Label htmlFor="po">Purchase order {openPos.isPending && <Spinner />}</Label>
               <NativeSelect id="po" required value={poNumber} onChange={(e) => choosePo(e.target.value)} disabled={openPos.isPending}>
                 <option value="">{openPos.isPending ? 'Loading…' : 'Choose an open purchase order'}</option>
@@ -80,7 +82,7 @@ export function RecordDeliveryPage() {
                 ))}
               </NativeSelect>
             </div>
-            <div className="grid gap-2">
+            <div className="grid min-w-0 gap-2">
               <Label htmlFor="received-on">Received on</Label>
               <Input id="received-on" type="date" required max={today()} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
             </div>
@@ -102,54 +104,55 @@ export function RecordDeliveryPage() {
           )}
           {po.data && (
             <>
-              <CardHeader className="pt-2">
-                <CardTitle className="text-base">Items on {po.data.po_number}</CardTitle>
+              <CardHeader className="border-t pt-5">
+                <CardTitle>Items on {po.data.po_number}</CardTitle>
+                <p className="text-xs leading-5 text-muted-foreground">Enter only the quantity delivered this time. Leave other items blank.</p>
               </CardHeader>
-              <CardContent className="px-4">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Item</TableHead>
-                      <TableHead className="text-right">Ordered</TableHead>
-                      <TableHead className="text-right">Already received</TableHead>
-                      <TableHead className="text-right">Still to come</TableHead>
-                      <TableHead className="w-36">Received now</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {po.data.items.map((l) => {
-                      const left = remainingQty(l.qty, l.qty_received)
-                      return (
-                        <TableRow key={l.line_id}>
-                          <TableCell className="font-medium">{l.name}</TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatQty(l.qty)} {l.unit}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">{formatQty(l.qty_received)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{left}</TableCell>
-                          <TableCell>
-                            <Input
-                              aria-label={`Received now: ${l.name}`}
-                              inputMode="decimal"
-                              placeholder={left === '0' ? 'complete' : '0'}
-                              disabled={left === '0'}
-                              value={qty[l.line_id] ?? ''}
-                              onChange={(e) => setQty((q) => ({ ...q, [l.line_id]: e.target.value }))}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
+              <CardContent>
+                <ul className="divide-y border-y">
+                  {po.data.items.map((l) => {
+                    const left = remainingQty(l.qty, l.qty_received)
+                    return (
+                      <li key={l.line_id} className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-3 py-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(20rem,1.5fr)_8rem] @2xl:gap-6">
+                        <p className="font-medium wrap-anywhere">{l.name}</p>
+                        <dl className="col-span-2 row-start-2 grid grid-cols-3 gap-2 tabular-nums @2xl:col-span-1 @2xl:row-auto @2xl:text-right">
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Ordered</dt>
+                            <dd className="mt-1 wrap-anywhere">{formatQty(l.qty)} {l.unit}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Received</dt>
+                            <dd className="mt-1">{formatQty(l.qty_received)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Outstanding</dt>
+                            <dd className="mt-1 font-medium">{left}</dd>
+                          </div>
+                        </dl>
+                        <label className="grid gap-1 text-xs font-medium text-secondary-foreground">
+                          Received now
+                          <Input
+                            aria-label={`Received now: ${l.name}`}
+                            className="text-right tabular-nums"
+                            inputMode="decimal"
+                            placeholder={left === '0' ? 'Complete' : '0'}
+                            disabled={left === '0'}
+                            value={qty[l.line_id] ?? ''}
+                            onChange={(e) => setQty((q) => ({ ...q, [l.line_id]: e.target.value }))}
+                          />
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
               </CardContent>
               <CardContent>
-                <div className="grid gap-2">
+                <div className="grid min-w-0 gap-2">
                   <Label htmlFor="notes">Notes (optional)</Label>
-                  <Textarea id="notes" placeholder="e.g. 10 L short, driver says rest arrives Friday" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                  <Textarea id="notes" placeholder="Delivery reference, shortages or expected follow-up date" value={notes} onChange={(e) => setNotes(e.target.value)} />
                 </div>
               </CardContent>
-              <CardFooter className="justify-end gap-2 border-t pt-6">
+              <CardFooter className="justify-end gap-2 border-t pt-4">
                 <Button type="submit" disabled={mutation.isPending}>
                   {mutation.isPending ? <><Spinner /> Saving…</> : 'Record delivery'}
                 </Button>

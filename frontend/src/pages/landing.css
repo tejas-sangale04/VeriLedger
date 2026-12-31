@@ -1,28 +1,30 @@
 .vl-landing {
-  --mist: #e4eeed;
+  --mist: var(--brand-soft);
   --sky: #78cde2;
   min-height: 100svh;
-  color: #172c3b;
+  color: var(--foreground);
   background: radial-gradient(ellipse at 80% 53%, var(--mist), transparent 45%), white;
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: var(--font-sans);
 }
 .vl-landing header, .vl-landing main {
-  width: min(89%, 1380px);
+  width: min(89%, 1280px);
   margin: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-.vl-landing header { height: 84px; border-bottom: 1px solid var(--mist); }
-.vl-landing main { min-height: calc(94svh - 84px); padding: 72px 0; gap: 3%; }
+.vl-landing header { height: 76px; border-bottom: 1px solid var(--mist); }
+.vl-landing main { min-height: calc(100svh - 138px); padding: clamp(42px, 6vh, 72px) 0; gap: 3%; }
 .vl-landing section { width: 49%; }
-.vl-tag, .vl-landing li, .vl-start, .vl-caption {
+.vl-tag, .vl-landing li, .vl-caption {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   border-radius: 40px;
 }
-.vl-tag, .vl-landing li { color: #155663; background: var(--mist); padding: 7px 13px; font-size: 14px; }
+.vl-tag { color: var(--accent-foreground); background: var(--mist); padding: 6px 12px; font-size: 13px; font-weight: 500; }
+.vl-landing li { color: var(--secondary-foreground); font-size: 13px; gap: 6px; }
+.vl-landing li svg { color: var(--brand); }
 .vl-tag i { width: 12px; height: 12px; background: #2787a1; box-shadow: 10px 0 #48abc5, 20px 0 var(--sky); border-radius: 50%; margin-right: 19px; }
 @font-face {
   font-family: "Moralana Display";
@@ -33,19 +35,18 @@
 .vl-landing h1 {
   font: italic 400 min(6.3vw,98px)/1.04 "Moralana Display", "Times New Roman", serif;
   letter-spacing: -.035em;
-  margin: 24px 0 32px;
+  margin: 22px 0 24px;
 }
-.vl-landing h1 span { color: #16778f; background: linear-gradient(transparent 83%, #78cde264 83%); }
-.vl-landing p { color: #506576; font-size: clamp(17px,1.35vw,21px); line-height: 1.7; max-width: 55ch; }
-.vl-landing ul { display: flex; flex-wrap: wrap; gap: 7px; margin: 26px 0 34px; }
-.vl-start { background: var(--sky); padding: 15px 26px; font-weight: 650; gap: 22px; }
-.vl-start:hover { background: #99dfed; }
+.vl-landing h1 span { color: var(--brand); background: linear-gradient(transparent 83%, #78cde264 83%); }
+.vl-landing p { color: var(--muted-foreground); font-size: clamp(16px,1.25vw,18px); line-height: 1.65; max-width: 50ch; text-wrap: pretty; }
+.vl-landing ul { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 22px 0 30px; }
 .vl-preview {
   width: 48%;
   aspect-ratio: 1.19;
   position: relative;
   container-type: inline-size;
   font-size: 0;
+  line-height: 1.45;
 }
 .vl-screen, .vl-phone, .vl-caption {
   position: absolute;
@@ -56,7 +57,7 @@
   display: flex;
   align-items: center;
   background: #f3f8fa;
-  border: 1.7cqw solid #1b2b35;
+  border: 1.3cqw solid #1b2b35;
   border-radius: 3cqw;
   overflow: hidden;
   font-size: 1.65cqw;
@@ -89,9 +90,17 @@
 .vl-caption svg { color: #126880; background: var(--sky); padding: 1cqw; border-radius: 1.4cqw; width: 5.6cqw; height: 5.6cqw; }
 .vl-bottom { top: auto; bottom: 4%; right: 13%; }
 @media (max-width: 880px) {
-  .vl-landing main { flex-direction: column; padding: 42px 0; gap: 32px; }
+  .vl-landing main { flex-direction: column; min-height: auto; padding: 36px 0; gap: 28px; }
   .vl-landing section, .vl-preview { width: min(100%, 600px); }
-  .vl-landing h1 { font-size: min(10.7vw, 72px); margin: 16px 0 22px; }
+  .vl-landing h1 { font-size: min(13vw, 72px); margin: 16px 0 22px; }
   .vl-landing header { height: 70px; }
-  .vl-landing li { font-size: 12px; padding: 6px 9px; }
+  .vl-landing li { font-size: 12px; gap: 5px; }
+}
+
+@media (max-width: 520px) {
+  .vl-landing p { font-size: 16px; line-height: 1.6; }
+  .vl-landing ul { margin: 20px 0 24px; gap: 8px 12px; }
+  .vl-landing li { font-size: 11px; gap: 4px; }
+  .vl-landing footer { gap: 10px 16px; }
+  .vl-landing footer span { width: 100%; }
 }

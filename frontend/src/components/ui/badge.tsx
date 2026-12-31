@@ -5,16 +5,16 @@ import { cn } from '@/lib/utils'
 
 // success / warning / destructive are the only colours used for status (OK, attention, problem).
 const badgeVariants = cva(
-  'inline-flex items-center justify-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0',
+  'inline-flex items-center justify-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0',
   {
     variants: {
       variant: {
         default: 'border-transparent bg-primary text-primary-foreground',
-        secondary: 'border-transparent bg-secondary text-secondary-foreground',
+        secondary: 'border-border bg-secondary text-secondary-foreground',
         outline: 'text-foreground',
-        success: 'border-transparent bg-success/15 text-success',
-        warning: 'border-transparent bg-warning/20 text-amber-700',
-        destructive: 'border-transparent bg-destructive/10 text-destructive',
+        success: 'border-success/15 bg-emerald-50 text-success',
+        warning: 'border-warning/15 bg-amber-50 text-warning',
+        destructive: 'border-destructive/15 bg-red-50 text-destructive',
       },
     },
     defaultVariants: { variant: 'default' },

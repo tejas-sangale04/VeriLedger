@@ -40,13 +40,13 @@ export function OrderDocuments({ number, reference }: { number: string; referenc
   })
   const draft = preview.data
   return (
-    <Card className="gap-4 py-4">
+    <Card className="gap-4 py-4 wrap-anywhere">
       <CardContent className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <FileText className="size-5 shrink-0 text-primary" />
           <div className="min-w-0">
             <h2 className="text-sm font-semibold">Supplier copy</h2>
-            <p className="break-all text-xs text-muted-foreground">Invoice reference · {reference || number}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Invoice reference · {reference || number}</p>
           </div>
         </div>
         {profile.isPending ? (
@@ -63,7 +63,7 @@ export function OrderDocuments({ number, reference }: { number: string; referenc
           </div>
         ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-2 text-sm text-muted-foreground">Buyer · {profile.data.name}</span>
+          <span className="mr-2 text-xs text-muted-foreground">Buyer · {profile.data.name}</span>
           <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate()}>
             {download.isPending ? <Spinner /> : <Download />} {download.isPending ? 'Preparing…' : 'Download PDF'}
           </Button>
@@ -82,10 +82,10 @@ export function OrderDocuments({ number, reference }: { number: string; referenc
             <dt className="text-muted-foreground">Subject</dt>
             <dd>{draft.subject}</dd>
           </dl>
-          <p className="rounded-md bg-muted/50 p-4 whitespace-pre-wrap break-words">{draft.body}</p>
+          <p className="rounded-md border bg-canvas p-4 leading-6 whitespace-pre-wrap break-words">{draft.body}</p>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2"><Paperclip className="size-4" />{number}.pdf</span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={send.isPending} onClick={() => preview.reset()}>Cancel</Button>
               <Button disabled={!draft.enabled || send.isPending} onClick={() => send.mutate(draft.version)}>
                 {send.isPending ? <Spinner /> : <Send />} {send.isPending ? 'Sending…' : 'Send email'}

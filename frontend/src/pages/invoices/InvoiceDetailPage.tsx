@@ -129,7 +129,7 @@ export function InvoiceDetailPage() {
         title={inv.extracted?.invoice_no ? `Invoice ${inv.extracted.invoice_no}` : inv.invoice_id}
         description={`${inv.extracted?.supplier_name ?? inv.file_name} · uploaded ${formatDate(inv.created_at)}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={inv.status} />
             {hasRole(role, 'staff') && REPROCESSABLE.includes(inv.status) && (
               <Button size="sm" variant="outline" disabled={reprocess.isPending || (inv.manual_reprocess_count ?? 0) >= 2} onClick={() => reprocess.mutate()}>
@@ -154,8 +154,8 @@ export function InvoiceDetailPage() {
       {inv.status_reason && (
         <div
           className={cn(
-            'mb-6 flex items-start gap-3 rounded-md border p-4 text-sm',
-            ATTENTION.includes(inv.status) ? 'border-warning/40 bg-warning/10' : 'bg-background',
+            'mb-5 flex items-start gap-3 rounded-md border p-4 text-sm leading-6 wrap-anywhere',
+            ATTENTION.includes(inv.status) ? 'border-amber-200 bg-amber-50 text-warning' : 'bg-background',
           )}
         >
           {ATTENTION.includes(inv.status) && <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" />}
@@ -172,13 +172,23 @@ export function InvoiceDetailPage() {
           <ErrorState error={reprocess.error} />
         </div>
       )}
-      <div className="grid grid-cols-2 items-start gap-6">
-        <Card className="min-h-[32rem] overflow-hidden py-0">
+      <nav aria-label="Invoice sections" className="mb-5 flex flex-wrap gap-x-5 gap-y-2 border-b pb-3 text-[13px] font-medium text-brand">
+        <a className="hover:underline" href="#extraction">Extraction</a>
+        <a className="hover:underline" href="#matching">3-way match</a>
+        <a className="hover:underline" href="#decision">Decision</a>
+        <a className="hover:underline" href="#audit">Audit trail</a>
+      </nav>
+      <div id="extraction" className="grid scroll-mt-20 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <Card className="gap-0 overflow-hidden py-0 xl:sticky xl:top-20">
+          <CardHeader className="flex min-w-0 items-center gap-3 border-b py-3">
+            <CardTitle className="shrink-0 text-sm">Original invoice</CardTitle>
+            <span className="ml-auto truncate text-xs text-muted-foreground" title={inv.file_name}>{inv.file_name}</span>
+          </CardHeader>
           {preview && preview.blob === file.data ? (
             preview.blob.type.startsWith('image/') ? (
-              <img src={preview.url} alt={`Invoice ${inv.file_name}`} className="w-full object-contain" />
+              <img src={preview.url} alt={`Invoice ${inv.file_name}`} className="max-h-[72dvh] w-full object-contain" />
             ) : (
-              <iframe title="Invoice file" src={preview.url} className="h-full min-h-[32rem] w-full" />
+              <iframe title="Invoice file" src={preview.url} className="h-[58dvh] min-h-72 w-full xl:h-[calc(100dvh-10rem)]" />
             )
           ) : file.isError ? (
             <CardContent className="py-6">
@@ -189,90 +199,97 @@ export function InvoiceDetailPage() {
           )}
         </Card>
 
-        <div className="grid content-start gap-6">
-          <ExtractionReport attempts={inv.extraction_report} />
+        <div className="grid min-w-0 grid-cols-1 content-start gap-5">
           <ExtractedCard inv={inv} />
+          <ExtractionReport attempts={inv.extraction_report} />
+        </div>
+      </div>
 
+      <div className="mt-5 grid grid-cols-1 gap-5 wrap-anywhere">
+        <section id="matching" className="min-w-0 scroll-mt-20">
           <MatchCard inv={inv} />
-
-          <Card>
-            <CardHeader className="flex items-center justify-between">
-              <CardTitle className="text-base">Decision</CardTitle>
-              {inv.decision && <StatusBadge status={inv.decision} />}
-            </CardHeader>
-            <CardContent className="grid gap-3 text-sm">
-              {inv.decision_reason && <p className="font-medium">{inv.decision_reason}</p>}
-              {inv.explanation && (
-                <div className="grid gap-1">
-                  <p className="text-muted-foreground">{inv.explanation}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {inv.explanation_source === 'agent'
-                      ? 'Written by the agent from the match results; the amounts were checked.'
-                      : 'Standard wording from the match results.'}
-                  </p>
-                </div>
-              )}
-              {inv.supplier_email_draft && (
-                <div className="rounded-md border bg-muted/40 p-3">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground">Draft email to supplier</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => navigator.clipboard.writeText(inv.supplier_email_draft!).then(() => toast.success('Copied'))}
-                    >
-                      <Copy /> Copy
-                    </Button>
+        </section>
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid min-w-0 grid-cols-1 gap-5">
+            <Card id="decision" className="scroll-mt-20">
+              <CardHeader className="flex items-center justify-between">
+                <CardTitle className="text-base">Decision</CardTitle>
+                {inv.decision && <StatusBadge status={inv.decision} />}
+              </CardHeader>
+              <CardContent className="grid gap-3 text-sm">
+                {inv.decision_reason && <p className="font-medium">{inv.decision_reason}</p>}
+                {inv.explanation && (
+                  <div className="grid gap-1">
+                    <p className="text-muted-foreground">{inv.explanation}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {inv.explanation_source === 'agent'
+                        ? 'Written by the agent from the match results; the amounts were checked.'
+                        : 'Standard wording from the match results.'}
+                    </p>
                   </div>
-                  <p className="whitespace-pre-wrap">{inv.supplier_email_draft}</p>
-                </div>
-              )}
-              {!inv.decision && <p className="text-muted-foreground">The agent hasn't decided yet.</p>}
-              {inv.approved_by && (
-                <p>
-                  Approved by {inv.approved_by === user?.uid ? 'you' : (inv.approved_by_email ?? inv.approved_by)}
-                  {inv.approval_comment && `: ${inv.approval_comment}`}
-                </p>
-              )}
-              {inv.rejected_by && (
-                <p>
-                  Rejected by {inv.rejected_by === user?.uid ? 'you' : (inv.rejected_by_email ?? inv.rejected_by)}:{' '}
-                  {inv.rejection_reason}
-                </p>
-              )}
-              {(inv.status === 'pending_approval' || inv.status === 'on_hold') && hasRole(role, 'manager') && (
-                <p>
-                  <Link to="/approvals" className="underline underline-offset-4">
-                    Approve or reject it in the approval queue
-                  </Link>
-                </p>
-              )}
-              {inv.ledger_key && (
-                <p className="text-green-700">
-                  Posted to the{' '}
-                  <Link to="/ledger" className="underline underline-offset-4">
-                    ledger
-                  </Link>{' '}
-                  for payment.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+                )}
+                {inv.supplier_email_draft && (
+                  <div className="rounded-md border bg-muted/40 p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">Draft email to supplier</span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => navigator.clipboard.writeText(inv.supplier_email_draft!).then(() => toast.success('Copied'))}
+                      >
+                        <Copy /> Copy
+                      </Button>
+                    </div>
+                    <p className="whitespace-pre-wrap">{inv.supplier_email_draft}</p>
+                  </div>
+                )}
+                {!inv.decision && <p className="text-muted-foreground">The agent hasn't decided yet.</p>}
+                {inv.approved_by && (
+                  <p>
+                    Approved by {inv.approved_by === user?.uid ? 'you' : (inv.approved_by_email ?? inv.approved_by)}
+                    {inv.approval_comment && `: ${inv.approval_comment}`}
+                  </p>
+                )}
+                {inv.rejected_by && (
+                  <p>
+                    Rejected by {inv.rejected_by === user?.uid ? 'you' : (inv.rejected_by_email ?? inv.rejected_by)}:{' '}
+                    {inv.rejection_reason}
+                  </p>
+                )}
+                {(inv.status === 'pending_approval' || inv.status === 'on_hold') && hasRole(role, 'manager') && (
+                  <p>
+                    <Link to="/approvals" className="underline underline-offset-4">
+                      Approve or reject it in the approval queue
+                    </Link>
+                  </p>
+                )}
+                {inv.ledger_key && (
+                  <p className="text-green-700">
+                    Posted to the{' '}
+                    <Link to="/ledger" className="underline underline-offset-4">
+                      ledger
+                    </Link>{' '}
+                    for payment.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
 
-          {hasRole(role, 'manager') && EMAILABLE.includes(inv.status) && (inv.supplier_email_draft || inv.supplier_email) && (
-            <EmailSupplierCard key={inv.supplier_email?.at ?? 'draft'} inv={inv} />
-          )}
+            {hasRole(role, 'manager') && EMAILABLE.includes(inv.status) && (inv.supplier_email_draft || inv.supplier_email) && (
+              <EmailSupplierCard key={inv.supplier_email?.at ?? 'draft'} inv={inv} />
+            )}
 
-          <Card>
+          </div>
+          <Card id="audit" className="scroll-mt-20">
             <CardHeader>
               <CardTitle className="text-base">Audit trail</CardTitle>
             </CardHeader>
             <CardContent>
               {audit.isPending && <LoadingState />}
               {audit.isError && <ErrorState error={audit.error} />}
-              <ol className="grid gap-3 border-l pl-4 text-sm">
+              <ol className="grid gap-4 border-l pl-4 text-sm">
                 {audit.data?.items.map((a, i) => (
-                  <li key={i}>
+                  <li key={i} className="relative before:absolute before:top-1.5 before:-left-[21px] before:size-2 before:rounded-full before:bg-slate-400 before:ring-4 before:ring-card">
                     <p className="font-medium">
                       {a.action.charAt(0).toUpperCase() + a.action.slice(1).replace(/_/g, " ")}
                       {a.to_status && <span className="font-normal text-muted-foreground"> → {a.to_status.replace(/_/g, ' ')}</span>}
