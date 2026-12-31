@@ -35,6 +35,8 @@ from app.pipeline.status import InvalidTransition, transition
 from app.pipeline.validate import check, to_extracted
 from app.services import rules as rules_svc
 from app.services import storage as storage_svc
+from app.services.company import get_company
+from app.services.master_data import normalize_name
 from app.services.tenancy import CompanyDB
 
 logger = logging.getLogger(__name__)
@@ -223,11 +225,30 @@ def _extract(db: CompanyDB, invoice_id: str) -> None:
     )
 
 
+def buyer_issues(db: CompanyDB, report: list[dict]) -> list[str]:
+    """Keep buyer mismatches out of approval, including after a Gemini retry."""
+    for attempt in report:
+        name, gstin = attempt.get("buyer_name"), attempt.get("buyer_gstin")
+        if not (name or gstin):
+            continue
+        profile = get_company(db.client, db.company_id)
+        if not profile:
+            return ["Company details are missing. Verify the invoice buyer."]
+        if gstin and profile.gstin and gstin.upper() != profile.gstin.upper():
+            return ["Invoice buyer GSTIN differs from this company's GSTIN."]
+        if name and (
+            not normalize_name(name) or normalize_name(name) != normalize_name(profile.name)
+        ):
+            return ["Invoice buyer name differs from this company's name."]
+    return []
+
+
 def _validate(db: CompanyDB, invoice_id: str) -> None:
     """Deterministic checks on the saved reading (no model call, so safe to re-run)."""
     doc = db.collection("invoices").document(invoice_id).get().to_dict()
     extracted = Extracted(**doc["extracted"])
     issues = check(extracted, rules_svc.get_rules(db).min_field_confidence)
+    issues += buyer_issues(db, doc.get("extraction_report") or [])
     if issues:
         transition(
             db,

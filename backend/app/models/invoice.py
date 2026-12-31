@@ -172,6 +172,8 @@ class EmailStatus(BaseModel):
 
 
 class ExtractionAttempt(BaseModel):
+    buyer_name: str | None = None
+    buyer_gstin: str | None = None
     provider: Literal["Docling", "RapidOCR", "Local", "Gemini"]
     outcome: Literal["passed", "fallback", "retry", "review"] = "passed"
     scores: dict[str, float] = {}

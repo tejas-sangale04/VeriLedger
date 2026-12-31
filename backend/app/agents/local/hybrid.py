@@ -1,13 +1,16 @@
 """Local first pass. Keep the runner's retry, token accounting and review path."""
 
 import logging
+import re
 import time
+from datetime import datetime
 from decimal import Decimal
 
 from app.agents.extraction import ExtractionCall, Extractor
 from app.agents.local import LocalReadError
 from app.agents.local.confidence import assess
 from app.agents.local.mapper import UNSUPPORTED, map_invoice
+from app.agents.local.mapper_v41 import map_pages
 from app.agents.schemas import FieldConfidence, LlmInvoice, LlmLineItem
 from app.models.invoice import ExtractionAttempt
 
@@ -43,17 +46,109 @@ def adapt(doc: dict, scores: dict[str, float]) -> LlmInvoice:
             supplier_name=scores["supplier_name"],
             invoice_no=scores["invoice_no"],
             invoice_date=scores["invoice_date"],
-            po_number=scores["po_number"],
+            po_number=scores.get("po_number", 1.0),
             line_items=scores["line_items"],
             totals=scores["totals"],
         ),
     )
 
 
+def structured_call(cells, quality):
+    """Bridge V4.1 to the existing invoice schema without silently dropping adjustments."""
+    pages = getattr(cells, "pages", None)
+    if not pages:
+        return None
+    result = map_pages(pages)
+    parties = result["parties"]
+    if (
+        len(pages) == 1
+        and not hasattr(cells, "scores")
+        and (not parties.get("buyer") or not parties.get("supplier") or not result["items"])
+    ):
+        # Legacy single-party templates still use the original mapper.
+        return None
+    totals = result["totals"]
+    header = result["header"]
+    supplier = parties.get("supplier", {})
+    items = result["items"]
+    attempt = ExtractionAttempt(provider="RapidOCR" if hasattr(cells, "scores") else "Docling")
+    buyer = parties.get("buyer", {})
+    attempt.buyer_name = buyer.get("name")
+    attempt.buyer_gstin = buyer.get("gstin")
+    raw = " ".join(t for _, _, t in cells)
+    if (
+        any(i.get("discount_pct") or i.get("free_qty") for i in items)
+        or re.search(
+            r"\b(?:USD|GBP|EUR|freight|shipping|sales tax)\b|[$]|[\u00a3\u20ac]", raw, re.I
+        )
+        or abs(totals.get("round_off") or 0) > 1
+    ):
+        attempt.outcome = "review"
+        attempt.flag(
+            "document", "Manual review required for discounts, free goods, currency or adjustments."
+        )
+        return ExtractionCall(None, REVIEW, local_attempt=attempt)
+    for issue in result["issues"]:
+        key = (
+            "line_items"
+            if issue.startswith("line_")
+            else "totals"
+            if issue in ("subtotal", "grand_total", "tax_total")
+            else "document"
+        )
+        attempt.flag(key, "Local check: " + issue.replace("_", " ") + ".")
+    if attempt.problems:
+        attempt.outcome = "fallback"
+        return ExtractionCall(None, "Local validation failed", local_attempt=attempt)
+    date = header["invoice_date"]
+    for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%d-%b-%Y", "%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            date = datetime.strptime(date, fmt).date().isoformat()
+            break
+        except ValueError:
+            continue
+    doc = {
+        "invoice": header["invoice_number"],
+        "date": date,
+        "supplier": supplier["name"],
+        "gstin": supplier["gstin"],
+        "po": header.get("po_number"),
+        "items": [
+            {
+                "name": r["description"],
+                "qty": str(r["quantity"]),
+                "unit": r.get("unit"),
+                "price": str(r["rate"]),
+                "amount": str(r["taxable_value"]),
+                "tax": str(r["gst_rate"]) if r.get("gst_rate") is not None else None,
+            }
+            for r in items
+        ],
+        "subtotal": str(totals["taxable_value"]),
+        "total": str(totals["grand_total"]),
+    }
+    doc.update({k: str(totals[k]) for k in ("cgst", "sgst", "igst") if k in totals})
+    attempt = assess(
+        cells, quality, {"result": doc, "reconciles": True, "inferred_tax_header": False}
+    )
+    attempt.buyer_name = buyer.get("name")
+    attempt.buyer_gstin = buyer.get("gstin")
+    if not doc["po"]:
+        # PO resolution and manager approval are downstream policy decisions.
+        attempt.problems.pop("po_number", None)
+        attempt.scores.pop("po_number", None)
+    if attempt.problems:
+        attempt.outcome = "fallback"
+        return ExtractionCall(None, "Local validation failed", local_attempt=attempt)
+    return ExtractionCall(adapt(doc, attempt.scores), None, local_attempt=attempt)
+
+
 def local_call(data: bytes, mime_type: str) -> ExtractionCall:
     from app.agents.local.reader import read
 
     cells, quality = read(data, mime_type)
+    if call := structured_call(cells, quality):
+        return call
     mapped = map_invoice(cells)
     doc = mapped["result"]
     attempt = assess(cells, quality, mapped)
