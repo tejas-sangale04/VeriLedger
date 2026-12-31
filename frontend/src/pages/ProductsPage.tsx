@@ -30,20 +30,24 @@ export function ProductsPage() {
     <>
       <PageHeader title="Product Master" description={industry ? industries[industry] + " · Select verified products for purchase orders." : "Your product catalogue"} />
       <Card>
-        <CardContent className="grid gap-6">
+        <CardContent className="grid grid-cols-1 gap-5">
           <ProductMaster industry={industry} products={products} />
-          {industry && products.isSuccess && starters.length > 0 && <>
+        </CardContent>
+      </Card>
+      {industry && products.isSuccess && starters.length > 0 && (
+        <Card className="mt-5">
+          <CardContent className="grid grid-cols-1 gap-4">
             <div>
-              <h2 className="font-semibold">{industries[industry]} starter products</h2>
+              <h2 className="text-base font-semibold">{industries[industry]} starter products</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 These examples are not verified. Opening one creates a custom line where you must select GST.
               </p>
             </div>
-            <ul className="divide-y border-y">
+            <ul className="grid grid-cols-1 gap-x-8 border-t lg:grid-cols-2">
               {starters.map(([name, unit]) => (
-                <li key={name} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <li key={name} className="flex flex-wrap items-center justify-between gap-3 border-b py-3">
                   <div><p className="font-medium">{name}</p>
-                    <p className="text-sm text-muted-foreground">Unit · {unit}</p></div>
+                    <p className="mt-1 text-xs text-muted-foreground">Unit · {unit}</p></div>
                   <Button variant="outline" size="sm" asChild>
                     <Link to={'/purchase-orders/new?product=' + encodeURIComponent(name)}
                       aria-label={'Create PO for ' + name}><Plus /> Create PO</Link>
@@ -51,9 +55,9 @@ export function ProductsPage() {
                 </li>
               ))}
             </ul>
-          </>}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
     </>
   )
 }

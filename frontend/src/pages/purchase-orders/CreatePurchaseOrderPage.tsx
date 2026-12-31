@@ -117,15 +117,15 @@ function PurchaseOrderForm({ po, products, selected, industry }: { industry?: In
     <>
       <PageHeader
         title={po ? `Edit ${po.po_number}` : 'New purchase order'}
-        description={po ? 'Change what is ordered. Not possible once an invoice has been posted against it.' : "Record what you're ordering and at what price."}
+        description={po ? 'Change what is ordered. Not possible once an invoice has been posted against it.' : "Choose a supplier, then enter quantities and agreed prices."}
       />
-      <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit} className="@container grid grid-cols-1 gap-5">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Supplier</CardTitle>
+            <CardTitle className="text-base">Order details</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="grid max-w-md gap-2">
+          <CardContent className="grid items-start gap-5 @2xl:grid-cols-2">
+            <div className="grid gap-2">
               <Label htmlFor="supplier">Supplier {suppliers.isPending && <Spinner />}</Label>
               <NativeSelect id="supplier" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)} disabled={suppliers.isPending || !!po}>
                 <option value="">{suppliers.isPending ? 'Loading suppliers…' : 'Choose a supplier'}</option>
@@ -135,26 +135,28 @@ function PurchaseOrderForm({ po, products, selected, industry }: { industry?: In
                   </option>
                 ))}
               </NativeSelect>
-              <Label htmlFor="po-ref" className="mt-2">
-                PO number on the supplier's invoice (optional)
-              </Label>
-              <Input id="po-ref" maxLength={40} placeholder="e.g. KF/ORD/88" value={poRef} onChange={(e) => setPoRef(e.target.value)} />
-              <p className="text-sm text-muted-foreground">
-                The app numbers purchase orders itself (PO-1, PO-2, ...). If the supplier's invoice will quote a different number, enter it here and the invoice matches this PO.
-              </p>
               {suppliers.data?.items.length === 0 && (
                 <p className="text-sm text-muted-foreground">
-                  No suppliers yet. An admin can add one on the <Link to="/suppliers" className="underline">Suppliers</Link> page.
+                  No suppliers yet. Add one on the <Link to="/suppliers" className="underline">Suppliers</Link> page.
                 </p>
               )}
             </div>
+            <div className="grid gap-2">
+              <Label htmlFor="po-ref">External PO reference (optional)</Label>
+              <Input id="po-ref" aria-describedby="po-ref-help" maxLength={40} placeholder="e.g. KF/ORD/88" value={poRef} onChange={(e) => setPoRef(e.target.value)} />
+              <p id="po-ref-help" className="text-xs leading-5 text-muted-foreground">
+                VeriLedger assigns a PO number. Enter a different PO reference only if the supplier will use it on the invoice.
+              </p>
+            </div>
           </CardContent>
-
-          <CardHeader className="pt-2">
-            <CardTitle className="text-base">Items</CardTitle>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Order items</CardTitle>
+            <p className="text-xs leading-5 text-muted-foreground">Verified products fill in the unit and GST rate. For custom items, enter both manually.</p>
           </CardHeader>
-          <CardContent className="grid gap-3">
-            <div className="hidden grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto] gap-2 text-xs font-medium text-muted-foreground lg:grid">
+          <CardContent className="grid grid-cols-1 gap-3">
+            <div className="hidden grid-cols-[minmax(0,2.2fr)_1fr_1fr_1.2fr_1.2fr_1.3fr_auto] gap-3 border-b pb-2 text-xs font-medium text-muted-foreground @4xl:grid">
               <span>Product or custom item</span>
               <span>Quantity</span>
               <span>Unit</span>
@@ -164,8 +166,9 @@ function PurchaseOrderForm({ po, products, selected, industry }: { industry?: In
               <span className="w-9" />
             </div>
             {lines.map((l, i) => (
-              <div key={l.key} className="grid grid-cols-2 gap-2 rounded-md border p-3 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto] lg:items-center lg:border-0 lg:p-0">
-                <div className="col-span-2 grid min-w-0 gap-1 lg:col-span-1">
+              <div key={l.key} className="grid grid-cols-2 items-start gap-3 rounded-md border p-3 @4xl:grid-cols-[minmax(0,2.2fr)_1fr_1fr_1.2fr_1.2fr_1.3fr_auto] @4xl:rounded-none @4xl:border-x-0 @4xl:border-t-0 @4xl:p-0 @4xl:pb-3">
+                <div className="col-span-2 grid min-w-0 gap-2 @4xl:col-span-1">
+                  <span className="text-xs font-medium text-muted-foreground @4xl:hidden">Item {i + 1}</span>
                   <NativeSelect aria-label={`Item ${i + 1} product`} value={l.product_code ?? ''}
                     disabled={Number(po?.items[i]?.qty_received ?? 0) > 0 && !!po?.items[i]?.product_code}
                     onChange={e => {
@@ -181,22 +184,34 @@ function PurchaseOrderForm({ po, products, selected, industry }: { industry?: In
                       <option key={p.code} value={p.code}>{p.name}</option>)}
                   </NativeSelect>
                   {l.product_code ? <span className="text-xs text-muted-foreground">HSN {l.hsn} · Verified GST</span> :
-                  <Input aria-label={`Item ${i + 1} name`} placeholder="Milk" required className="col-span-2 lg:col-span-1" value={l.name} onChange={(e) => update(l.key, { name: e.target.value })} />}
+                  <Input aria-label={`Item ${i + 1} name`} placeholder="Item name" required value={l.name} onChange={(e) => update(l.key, { name: e.target.value })} />}
                 </div>
-                <Input aria-label={`Item ${i + 1} quantity`} placeholder="50" inputMode="decimal" required value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />
-                <Input aria-label={`Item ${i + 1} unit`} placeholder="L" readOnly={!!l.product_code} required maxLength={20} value={l.unit} onChange={(e) => update(l.key, { unit: e.target.value })} />
-                <Input aria-label={`Item ${i + 1} unit price`} placeholder="60.00" inputMode="decimal" required value={l.price} onChange={(e) => update(l.key, { price: e.target.value })} />
-                {l.product_code ? <Input readOnly aria-label={`Item ${i + 1} GST rate`} value={l.tax_rate + '%'} /> :
-                <NativeSelect required aria-label={`Item ${i + 1} GST rate`} value={l.tax_rate} onChange={(e) => update(l.key, { tax_rate: e.target.value })}>
-                  <option value="" disabled>Select GST</option>
-                  {GST_RATES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}%
-                    </option>
-                  ))}
-                </NativeSelect>}
-                <span className="self-center text-right text-sm tabular-nums">{computed[i] ? formatPaise(computed[i]!.total + computed[i]!.tax) : '—'}</span>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                <label className="grid min-w-0 gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground @4xl:hidden">Quantity</span>
+                  <Input aria-label={`Item ${i + 1} quantity`} placeholder="Qty" inputMode="decimal" required value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />
+                </label>
+                <label className="grid min-w-0 gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground @4xl:hidden">Unit</span>
+                  <Input aria-label={`Item ${i + 1} unit`} placeholder="Nos, kg" className="read-only:bg-canvas" readOnly={!!l.product_code} required maxLength={20} value={l.unit} onChange={(e) => update(l.key, { unit: e.target.value })} />
+                </label>
+                <label className="grid min-w-0 gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground @4xl:hidden">Unit price (₹)</span>
+                  <Input aria-label={`Item ${i + 1} unit price`} placeholder="0.00" inputMode="decimal" required value={l.price} onChange={(e) => update(l.key, { price: e.target.value })} />
+                </label>
+                <label className="grid min-w-0 gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground @4xl:hidden">GST rate</span>
+                  {l.product_code ? <Input readOnly className="bg-canvas" aria-label={`Item ${i + 1} GST rate`} value={l.tax_rate + '%'} /> :
+                  <NativeSelect required aria-label={`Item ${i + 1} GST rate`} value={l.tax_rate} onChange={(e) => update(l.key, { tax_rate: e.target.value })}>
+                    <option value="" disabled>Select GST</option>
+                    {GST_RATES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}%
+                      </option>
+                    ))}
+                  </NativeSelect>}
+                </label>
+                <span className="py-2 font-medium wrap-anywhere tabular-nums @4xl:text-right"><span className="block text-xs text-muted-foreground @4xl:hidden">Line total</span>{computed[i] ? formatPaise(computed[i]!.total + computed[i]!.tax) : '—'}</span>
+                <Button type="button" variant="ghost" size="icon" className="justify-self-end text-muted-foreground hover:bg-red-50 hover:text-destructive" aria-label={`Remove item ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                   <Trash2 />
                 </Button>
               </div>
@@ -208,18 +223,18 @@ function PurchaseOrderForm({ po, products, selected, industry }: { industry?: In
             </div>
           </CardContent>
 
-          <CardFooter className="flex-col items-stretch gap-4 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 text-sm tabular-nums">
+          <CardFooter className="flex-col items-stretch gap-5 border-t pt-5">
+            <dl className="ml-auto grid w-full max-w-xs grid-cols-[auto_1fr] gap-y-2 tabular-nums [&>dd]:pl-6">
               <dt className="text-muted-foreground">Subtotal</dt>
               <dd className="text-right">{formatPaise(subtotal)}</dd>
               <dt className="text-muted-foreground">GST</dt>
               <dd className="text-right">{formatPaise(tax)}</dd>
-              <dt className="font-medium">Total</dt>
-              <dd className="text-right font-medium" data-testid="po-total">
+              <dt className="border-t pt-2 text-base font-semibold">Total</dt>
+              <dd className="border-t pt-2 text-right text-base font-semibold" data-testid="po-total">
                 {formatPaise(subtotal + tax)}
               </dd>
             </dl>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="ghost" asChild>
                 <Link to={po ? `/purchase-orders/${po.po_number}` : '/purchase-orders'}>Cancel</Link>
               </Button>

@@ -26,15 +26,15 @@ const ACTIVE: Partial<Record<InvoiceStatus, number>> = {
 export function AnalysisProgress({ status }: { status: InvoiceStatus }) {
   const active = ACTIVE[status] ?? 0
   return (
-    <div role="status" aria-live="polite" className="rounded-xl border bg-card p-5">
-      <p className="text-sm font-medium">The agent is working on this invoice</p>
-      <p className="mb-4 text-sm text-muted-foreground">{STEPS[active].hint}. This page updates by itself.</p>
+    <div role="status" aria-live="polite" className="rounded-lg border bg-card p-4 sm:p-5">
+      <p className="text-sm font-medium">Processing invoice</p>
+      <p className="mb-4 text-sm text-muted-foreground">{STEPS[active].hint}. Updates automatically.</p>
       <ol className="grid gap-3 sm:grid-cols-5">
         {STEPS.map((step, i) => {
           const done = i < active
           const current = i === active
           return (
-            <li key={step.title} className="flex items-center gap-2 sm:flex-col sm:items-start sm:gap-1.5">
+            <li key={step.title} aria-current={current ? 'step' : undefined} className="flex items-center gap-2 sm:flex-col sm:items-start sm:gap-1.5">
               <div className="flex items-center gap-2 sm:w-full">
                 <span
                   className={cn(

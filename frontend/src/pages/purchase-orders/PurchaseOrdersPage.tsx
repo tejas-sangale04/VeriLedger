@@ -33,7 +33,7 @@ export function PurchaseOrdersPage() {
     <>
       <PageHeader
         title="Purchase orders"
-        description="What you ordered, and how much of it has arrived."
+        description="Track orders, deliveries and billing by supplier."
         actions={
           <Button asChild>
             <Link to="/purchase-orders/new">
@@ -42,22 +42,25 @@ export function PurchaseOrdersPage() {
           </Button>
         }
       />
-      <div className="mb-4 w-full sm:w-56">
-        <NativeSelect
-          aria-label="Filter by status"
-          value={status ?? ''}
-          onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})}
-        >
-          <option value="">All statuses</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s.replace(/_/g, ' ')}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <Card className="py-2">
-        <CardContent className="px-2">
+      <Card className="@container gap-0 overflow-hidden py-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <h2 className="font-semibold">Orders <span className="ml-1 text-xs font-normal text-muted-foreground">{pos.isSuccess && `(${rows.length}${pos.hasNextPage ? '+' : ''})`}</span></h2>
+          <div className="w-full sm:w-48">
+            <NativeSelect
+              aria-label="Filter by status"
+              value={status ?? ''}
+              onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})}
+            >
+              <option value="">All statuses</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        </div>
+        <CardContent className="border-t px-0">
           {pos.isPending && <LoadingState />}
           {pos.isError && <ErrorState error={pos.error} />}
           {pos.isSuccess && rows.length === 0 && (
@@ -68,8 +71,8 @@ export function PurchaseOrdersPage() {
             </EmptyState>
           )}
           {rows.length > 0 && (
-            <Table>
-              <TableHeader>
+            <Table className="@max-2xl:block [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4">
+              <TableHeader className="@max-2xl:sr-only">
                 <TableRow>
                   <TableHead>PO</TableHead>
                   <TableHead>Supplier</TableHead>
@@ -79,29 +82,29 @@ export function PurchaseOrdersPage() {
                   <TableHead>Created</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="@max-2xl:block">
                 {rows.map((po) => (
-                  <TableRow key={po.po_number} className="cursor-pointer" onClick={() => navigate(`/purchase-orders/${po.po_number}`)}>
-                    <TableCell className="font-medium">
+                  <TableRow key={po.po_number} className="cursor-pointer @max-2xl:grid @max-2xl:grid-cols-[minmax(0,1fr)_auto] @max-2xl:items-center @max-2xl:gap-2 @max-2xl:py-3 @max-2xl:[&>td]:px-4 @max-2xl:[&>td]:py-0" onClick={() => navigate(`/purchase-orders/${po.po_number}`)}>
+                    <TableCell className="font-semibold text-brand">
                       <Link to={`/purchase-orders/${po.po_number}`} onClick={(e) => e.stopPropagation()}>
                         {po.po_number}
                       </Link>
-                      {po.po_ref && <span className="ml-2 text-xs font-normal text-muted-foreground">{po.po_ref}</span>}
+                      {po.po_ref && <span className="mt-0.5 block max-w-44 text-xs font-normal wrap-anywhere whitespace-normal text-muted-foreground">{po.po_ref}</span>}
                     </TableCell>
-                    <TableCell>{po.supplier_name}</TableCell>
-                    <TableCell>{po.items.length}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatPaise(po.total_paise)}</TableCell>
-                    <TableCell>
+                    <TableCell className="col-span-2 row-start-2 min-w-36 font-medium wrap-anywhere whitespace-normal">{po.supplier_name}</TableCell>
+                    <TableCell className="row-start-3 @max-2xl:text-xs">{po.items.length}<span className="@2xl:hidden"> line{po.items.length === 1 ? '' : 's'}</span></TableCell>
+                    <TableCell className="col-start-2 row-start-3 text-right font-medium tabular-nums">{formatPaise(po.total_paise)}</TableCell>
+                    <TableCell className="col-start-2 row-start-1 @max-2xl:text-right">
                       <StatusBadge status={po.status} />
                     </TableCell>
-                    <TableCell>{formatDate(po.created_at)}</TableCell>
+                    <TableCell className="col-span-2 text-muted-foreground @max-2xl:text-xs"><span className="@2xl:hidden">Created </span>{formatDate(po.created_at)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
           {pos.hasNextPage && (
-            <div className="flex justify-center p-2">
+            <div className="flex justify-center border-t p-3">
               <Button variant="outline" size="sm" onClick={() => pos.fetchNextPage()} disabled={pos.isFetchingNextPage}>
                 {pos.isFetchingNextPage ? <><Spinner /> Loading…</> : 'Load more'}
               </Button>

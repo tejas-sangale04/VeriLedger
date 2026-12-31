@@ -31,7 +31,7 @@ export function PurchaseOrderDetailPage() {
         title={data.po_number}
         description={`${data.supplier_name}${data.po_ref ? ` · invoice reference ${data.po_ref}` : ''} · created ${formatDate(data.created_at)}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {hasRole(role, 'manager') && data.status === 'open' && data.items.every((l) => Number(l.qty_billed) === 0) && (
               <Button variant="outline" asChild>
                 <Link to={`/purchase-orders/${data.po_number}/edit`}>
@@ -49,14 +49,14 @@ export function PurchaseOrderDetailPage() {
           </div>
         }
       />
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-5">
         <OrderDocuments key={data.po_number} number={data.po_number} reference={data.po_ref} />
-        <Card className="py-2">
-          <CardHeader className="flex items-center justify-between pt-4">
-            <CardTitle className="text-base">Items</CardTitle>
+        <Card className="gap-4 overflow-hidden pb-0">
+          <CardHeader className="flex items-center justify-between gap-2">
+            <CardTitle className="text-base">Order items ({data.items.length})</CardTitle>
             <StatusBadge status={data.status} />
           </CardHeader>
-          <CardContent className="px-2">
+          <CardContent className="border-t px-0">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -64,18 +64,18 @@ export function PurchaseOrderDetailPage() {
                   <TableHead>Item</TableHead>
                   <TableHead className="text-right">Ordered</TableHead>
                   <TableHead className="text-right">Received</TableHead>
-                  <TableHead className="text-right">Still to come</TableHead>
+                  <TableHead className="text-right">Outstanding</TableHead>
                   <TableHead className="text-right">Billed</TableHead>
                   <TableHead className="text-right">Unit price</TableHead>
                   <TableHead className="text-right">GST</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="text-right">Incl. GST</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((l) => (
                   <TableRow key={l.line_id}>
                     <TableCell>{l.line_id}</TableCell>
-                    <TableCell className="font-medium">{l.name}
+                    <TableCell className="min-w-36 font-medium wrap-anywhere whitespace-normal">{l.name}
                     {l.hsn && <div className="text-xs text-muted-foreground">HSN {l.hsn}</div>}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -95,18 +95,18 @@ export function PurchaseOrderDetailPage() {
                   <TableCell colSpan={8} className="text-right">
                     Subtotal {formatPaise(data.subtotal_paise)} · GST {formatPaise(data.tax_paise)} · Total
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatPaise(data.total_paise)}</TableCell>
+                  <TableCell className="text-right text-base font-semibold tabular-nums">{formatPaise(data.total_paise)}</TableCell>
                 </TableRow>
               </TableFooter>
             </Table>
           </CardContent>
         </Card>
 
-        <Card className="py-2">
-          <CardHeader className="pt-4">
+        <Card className="gap-4 overflow-hidden pb-0">
+          <CardHeader>
             <CardTitle className="text-base">Deliveries</CardTitle>
           </CardHeader>
-          <CardContent className="px-2">
+          <CardContent className="border-t px-0">
             {receipts.isPending && <LoadingState />}
             {receipts.isError && <ErrorState error={receipts.error} />}
             {receipts.data?.items.length === 0 && <EmptyState title="Nothing received yet" />}

@@ -7,11 +7,11 @@ import type { Invoice } from '@/lib/types'
 
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
   return (
-    <div>
+    <div className="min-w-0 wrap-anywhere">
       <dt className="text-xs text-muted-foreground">
         {label}
       </dt>
-      <dd className="font-medium">{value || '—'}</dd>
+      <dd className="mt-1 font-medium">{value || '—'}</dd>
     </div>
   )
 }
@@ -26,9 +26,9 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
       <CardHeader>
         <CardTitle className="text-base">Extracted details</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-4 text-sm">
+      <CardContent className="@container grid grid-cols-1 gap-4 text-sm">
         {inv.validation_issues.length > 0 && (
-          <div className="rounded-md border border-warning/40 bg-warning/10 p-3">
+          <div className="rounded-md border border-amber-200 bg-amber-50 text-warning p-3">
             <p className="mb-1 flex items-center gap-2 font-medium">
               <AlertTriangle className="size-4 text-amber-700" /> Checks that didn't pass
             </p>
@@ -40,7 +40,7 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
           </div>
         )}
         {!e && <p className="text-muted-foreground">{inv.extraction_report?.length ? 'No usable reading. See the extraction report.' : 'Not read yet.'}</p>}
-        <dl className="grid grid-cols-2 gap-4">
+        <dl className="grid grid-cols-1 gap-4 @sm:grid-cols-2">
           <Field label="File" value={`${inv.file_name} (${Math.ceil(inv.file_size / 1024)} KB)`} />
           <Field label="Supplier" value={e?.supplier_name} />
           <Field label="Invoice number" value={e?.invoice_no} />
@@ -50,11 +50,11 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
         </dl>
 
         {e && e.items.length > 0 && (
-          <div className="-mx-2">
-            <p className="px-2 text-xs text-muted-foreground">
+          <div className="min-w-0">
+            <p className="mb-2 text-sm font-semibold">
               Line items
             </p>
-            <Table>
+            <Table className="border-y [&_td]:px-2 [&_th]:px-2">
               <TableHeader>
                 <TableRow>
                   <TableHead>Item</TableHead>
@@ -67,7 +67,7 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
               <TableBody>
                 {e.items.map((item, i) => (
                   <TableRow key={i}>
-                    <TableCell className="font-medium whitespace-normal">{item.name}</TableCell>
+                    <TableCell className="min-w-28 font-medium wrap-anywhere whitespace-normal">{item.name}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatQty(item.qty)} {item.unit}
                     </TableCell>
@@ -82,7 +82,7 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
         )}
 
         {e && (
-          <dl className="ml-auto grid grid-cols-[auto_auto] gap-x-6 gap-y-1 tabular-nums">
+          <dl className="ml-auto grid w-full max-w-xs grid-cols-[auto_1fr] gap-y-1.5 tabular-nums [&>dd]:pl-4">
             <dt className="text-muted-foreground">Subtotal</dt>
             <dd className="text-right">{money(e.subtotal_paise) ?? '—'}</dd>
             {e.igst_paise > 0 ? (
@@ -98,8 +98,8 @@ export function ExtractedCard({ inv }: { inv: Invoice }) {
                 <dd className="text-right">{formatPaise(e.sgst_paise)}</dd>
               </>
             )}
-            <dt className="font-medium">Total</dt>
-            <dd className="text-right font-medium">{money(e.total_paise) ?? '—'}</dd>
+            <dt className="border-t pt-2 font-semibold">Total</dt>
+            <dd className="border-t pt-2 text-right font-semibold">{money(e.total_paise) ?? '—'}</dd>
           </dl>
         )}
 
